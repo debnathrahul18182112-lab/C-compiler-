@@ -29,8 +29,12 @@ enum class WorkspaceTab {
 
 sealed interface ExecutionUiState {
     data object Idle : ExecutionUiState
+    data class AwaitingInput(val detectedPrompts: List<String>) : ExecutionUiState
     data object Running : ExecutionUiState
-    data class Completed(val result: CompilerResult) : ExecutionUiState
+    data class Completed(
+        val result: CompilerResult,
+        val usedStdin: String = ""
+    ) : ExecutionUiState
 }
 
 data class IdeUiState(
@@ -251,6 +255,7 @@ class IdeViewModel(
         _uiState.update { state ->
             state.copy(
                 codeFieldValue = TextFieldValue(""),
+                stdinText = "",
                 executionState = ExecutionUiState.Idle,
                 errorLines = emptySet(),
                 warningLines = emptySet(),
@@ -262,9 +267,47 @@ class IdeViewModel(
         }
     }
 
-    fun runCode() {
-        runJob?.cancel()
+    /**
+     * Compiles and runs the active C code.
+     * If the program reads stdin (scanf/fgets/getchar) and no input has been typed yet,
+     * switches to the Output terminal in interactive AwaitingInput mode so the user can type
+     * values directly inside the Output screen!
+     */
+    fun runCode(forceExecute: Boolean = false) {
         val snapshot = _uiState.value
+        val code = snapshot.codeFieldValue.text
+
+        if (!forceExecute && code.isNotBlank() && snapshot.stdinText.isBlank() && CEditorHelper.usesStandardInput(code)) {
+            val prompts = CEditorHelper.extractInputPrompts(code)
+            _uiState.update {
+                it.copy(
+                    activeTab = WorkspaceTab.OUTPUT,
+                    executionState = ExecutionUiState.AwaitingInput(detectedPrompts = prompts)
+                )
+            }
+            return
+        }
+
+        executeImmediately(code = code, stdin = snapshot.stdinText, fileName = snapshot.fileName)
+    }
+
+    /**
+     * Submits input typed directly inside the Output console terminal bar and runs the C program immediately.
+     */
+    fun submitTerminalInputAndRun(terminalInput: String) {
+        val snapshot = _uiState.value
+        _uiState.update { it.copy(stdinText = terminalInput) }
+        executeImmediately(
+            code = snapshot.codeFieldValue.text,
+            stdin = terminalInput,
+            fileName = snapshot.fileName
+        )
+    }
+
+    private fun executeImmediately(code: String, stdin: String, fileName: String) {
+        runJob?.cancel()
+        // Append trailing newline if user entered input without newline so scanf/fgets always terminates cleanly
+        val normalizedStdin = if (stdin.isNotEmpty() && !stdin.endsWith("\n")) "$stdin\n" else stdin
 
         runJob = viewModelScope.launch {
             _uiState.update {
@@ -277,9 +320,9 @@ class IdeViewModel(
             }
 
             val result = compilerRepository.compileAndRun(
-                code = snapshot.codeFieldValue.text,
-                stdin = snapshot.stdinText,
-                fileName = snapshot.fileName
+                code = code,
+                stdin = normalizedStdin,
+                fileName = fileName
             )
 
             val errors = when (result) {
@@ -303,7 +346,10 @@ class IdeViewModel(
 
             _uiState.update {
                 it.copy(
-                    executionState = ExecutionUiState.Completed(result),
+                    executionState = ExecutionUiState.Completed(
+                        result = result,
+                        usedStdin = stdin
+                    ),
                     errorLines = errors,
                     warningLines = warnings
                 )

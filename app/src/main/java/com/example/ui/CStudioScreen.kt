@@ -86,6 +86,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.CompilerResult
+import com.example.editor.CEditorHelper
 import com.example.ui.components.AboutDeveloperDialog
 import com.example.ui.components.ClearEditorConfirmDialog
 import com.example.ui.components.CodeEditorPane
@@ -119,6 +120,9 @@ fun CStudioScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val codeUsesInput = remember(uiState.codeFieldValue.text) {
+        CEditorHelper.usesStandardInput(uiState.codeFieldValue.text)
+    }
 
     var showOverflowMenu by remember { mutableStateOf(false) }
 
@@ -303,7 +307,9 @@ fun CStudioScreen(
                             val isRunning = uiState.executionState is ExecutionUiState.Running
                             Button(
                                 onClick = {
-                                    keyboardController?.hide()
+                                    if (!codeUsesInput || uiState.stdinText.isNotBlank()) {
+                                        keyboardController?.hide()
+                                    }
                                     viewModel.runCode()
                                 },
                                 enabled = !isRunning,
@@ -495,9 +501,13 @@ fun CStudioScreen(
                                 } else {
                                     OutputConsolePane(
                                         executionState = uiState.executionState,
+                                        stdinText = uiState.stdinText,
+                                        codeUsesInput = codeUsesInput,
                                         fontSizeSp = uiState.fontSizeSp,
                                         onJumpToLine = viewModel::jumpToLine,
-                                        onCopyOutput = copyOutputToClipboard
+                                        onCopyOutput = copyOutputToClipboard,
+                                        onSubmitTerminalInput = viewModel::submitTerminalInputAndRun,
+                                        onRunWithoutInput = { viewModel.runCode(forceExecute = true) }
                                     )
                                 }
                             }
@@ -616,9 +626,13 @@ fun CStudioScreen(
                                     WorkspaceTab.OUTPUT -> {
                                         OutputConsolePane(
                                             executionState = uiState.executionState,
+                                            stdinText = uiState.stdinText,
+                                            codeUsesInput = codeUsesInput,
                                             fontSizeSp = uiState.fontSizeSp,
                                             onJumpToLine = viewModel::jumpToLine,
-                                            onCopyOutput = copyOutputToClipboard
+                                            onCopyOutput = copyOutputToClipboard,
+                                            onSubmitTerminalInput = viewModel::submitTerminalInputAndRun,
+                                            onRunWithoutInput = { viewModel.runCode(forceExecute = true) }
                                         )
                                     }
                                 }
@@ -681,6 +695,7 @@ private fun OutputTabLabel(executionState: ExecutionUiState) {
                 is CompilerResult.RuntimeError -> ErrorCrimson
                 else -> null
             }
+            is ExecutionUiState.AwaitingInput,
             ExecutionUiState.Running -> ElectricCyan
             ExecutionUiState.Idle -> null
         }

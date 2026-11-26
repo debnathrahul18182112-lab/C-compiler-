@@ -254,4 +254,51 @@ object CEditorHelper {
         }
         return text.length
     }
+
+    private val BLOCK_COMMENT_REGEX = Regex("""/\*[\s\S]*?\*/""")
+    private val LINE_COMMENT_REGEX = Regex("""//[^\n]*""")
+    private val STRING_LITERAL_REGEX = Regex(""""(?:\\.|[^"\\])*"""")
+    private val STDIN_CALL_REGEX = Regex("""\b(scanf|vscanf|getchar|gets)\s*\(|\b(fgets|getc|fscanf)\s*\([^;]*\bstdin\b""")
+    private val PRINTF_PROMPT_REGEX = Regex("""\bprintf\s*\(\s*"((?:\\.|[^"\\])*)"\s*\)""")
+
+    /**
+     * Returns true if the C code calls scanf(), getchar(), fgets(..., stdin), etc.
+     * Ignores comments and string literals so commented-out scanf() won't trigger prompts.
+     */
+    fun usesStandardInput(code: String): Boolean {
+        val withoutComments = LINE_COMMENT_REGEX.replace(
+            BLOCK_COMMENT_REGEX.replace(code, " "),
+            " "
+        )
+        val withoutStrings = STRING_LITERAL_REGEX.replace(withoutComments, "\"\"")
+        return STDIN_CALL_REGEX.containsMatchIn(withoutStrings)
+    }
+
+    /**
+     * Extracts human-readable prompt strings (e.g. "Enter a number: ") from printf() calls
+     * that precede input calls so the interactive Output console can display them cleanly.
+     */
+    fun extractInputPrompts(code: String): List<String> {
+        val withoutComments = LINE_COMMENT_REGEX.replace(
+            BLOCK_COMMENT_REGEX.replace(code, " "),
+            " "
+        )
+        val inputMatch = STDIN_CALL_REGEX.find(withoutComments) ?: return emptyList()
+        val beforeLastInput = withoutComments.substring(0, withoutComments.lastIndexOf("scanf").let { idx ->
+            if (idx > inputMatch.range.first) idx else inputMatch.range.first
+        }.coerceAtLeast(inputMatch.range.first))
+
+        return PRINTF_PROMPT_REGEX.findAll(beforeLastInput)
+            .map { match ->
+                match.groupValues[1]
+                    .replace("\\n", "\n")
+                    .replace("\\t", "    ")
+                    .replace("\\\"", "\"")
+                    .trim()
+            }
+            .filter { it.isNotBlank() && !it.contains('%') }
+            .distinct()
+            .take(4)
+            .toList()
+    }
 }
