@@ -59,14 +59,16 @@ sealed interface CompilerResult {
 }
 
 class CompilerRepository(
-    private val apiService: PistonApiService = PistonApiService.create()
+    private val wandboxApi: WandboxApiService = CloudCompilerClientFactory.createWandbox(),
+    private val godboltApi: GodboltApiService = CloudCompilerClientFactory.createGodbolt()
 ) {
-    private val preferredVersion = "10.2.0"
+    @Volatile
+    private var cachedWandboxCompiler: String = "gcc-head-c"
 
     suspend fun compileAndRun(
         code: String,
         stdin: String,
-        fileName: String
+        @Suppress("UNUSED_PARAMETER") fileName: String
     ): CompilerResult = withContext(Dispatchers.IO) {
         if (code.isBlank()) {
             return@withContext CompilerResult.ValidationError(
@@ -74,177 +76,283 @@ class CompilerRepository(
             )
         }
 
-        val safeFileName = if (fileName.endsWith(".c", ignoreCase = true)) {
-            fileName
-        } else {
-            "$fileName.c"
-        }
-
         val startTimeNs = System.nanoTime()
 
-        try {
-            var response = apiService.executeCode(
-                PistonExecuteRequest(
-                    language = "c",
-                    version = preferredVersion,
-                    files = listOf(PistonFile(name = safeFileName, content = code)),
+        // Primary Engine: Wandbox Public GCC C API (free, keyless)
+        val wandboxResult = runViaWandbox(code, stdin, startTimeNs)
+        if (wandboxResult != null && wandboxResult !is CompilerResult.NetworkError) {
+            return@withContext wandboxResult
+        }
+
+        // Automatic Failover Engine: Godbolt Compiler Explorer GCC C API (free, keyless)
+        val godboltResult = runViaGodbolt(code, stdin, startTimeNs)
+        if (godboltResult != null && godboltResult !is CompilerResult.NetworkError) {
+            return@withContext godboltResult
+        }
+
+        // If both failed due to network/timeout, surface the clearest diagnostic
+        godboltResult ?: wandboxResult ?: CompilerResult.NetworkError(
+            title = "Compiler Service Unreachable",
+            message = "Could not reach the online GCC compiler servers. Check your internet connection and try again."
+        )
+    }
+
+    private suspend fun runViaWandbox(
+        code: String,
+        stdin: String,
+        startTimeNs: Long
+    ): CompilerResult? {
+        return try {
+            var compilerId = cachedWandboxCompiler
+            var response = wandboxApi.compile(
+                WandboxCompileRequest(
+                    code = code,
+                    compiler = compilerId,
+                    options = "",
                     stdin = stdin
                 )
             )
 
-            // If Piston reports version 10.2.0 is unavailable, retry with wildcard latest GCC
+            // If cached compiler ID changed on Wandbox, discover latest C GCC compiler from list.json
             if (!response.isSuccessful && response.code() == 400) {
-                val errBody = response.errorBody()?.string().orEmpty()
-                if (errBody.contains("runtime", ignoreCase = true) || errBody.contains("version", ignoreCase = true)) {
-                    val latestVersion = resolveLatestCVersion() ?: "*"
-                    response = apiService.executeCode(
-                        PistonExecuteRequest(
-                            language = "c",
-                            version = latestVersion,
-                            files = listOf(PistonFile(name = safeFileName, content = code)),
+                val discovered = discoverWandboxCCompiler()
+                if (discovered != null && discovered != compilerId) {
+                    compilerId = discovered
+                    cachedWandboxCompiler = discovered
+                    response = wandboxApi.compile(
+                        WandboxCompileRequest(
+                            code = code,
+                            compiler = compilerId,
+                            options = "",
                             stdin = stdin
                         )
                     )
                 }
             }
 
-            val elapsedMs = max(1L, (System.nanoTime() - startTimeNs) / 1_000_000L)
-
             if (!response.isSuccessful) {
-                val errorText = response.errorBody()?.string().orEmpty()
-                return@withContext when (response.code()) {
-                    429 -> CompilerResult.NetworkError(
-                        title = "Rate Limit Reached",
-                        message = "The public Piston compiler API is busy right now (HTTP 429). Wait a couple of seconds and tap Run again."
-                    )
-                    in 500..599 -> CompilerResult.NetworkError(
-                        title = "Compiler Server Unavailable",
-                        message = "The remote GCC compiler service returned HTTP ${response.code()}. Please try again in a moment."
-                    )
-                    else -> CompilerResult.NetworkError(
-                        title = "Compiler Request Error (HTTP ${response.code()})",
-                        message = errorText.ifBlank { "Unable to execute code on the remote compiler service." }
-                    )
-                }
-            }
-
-            val body = response.body()
-            if (body == null) {
-                return@withContext CompilerResult.NetworkError(
-                    title = "Empty Server Response",
-                    message = "The compiler server returned an empty payload. Please try running again."
+                return CompilerResult.NetworkError(
+                    title = "Compiler Server Busy (HTTP ${response.code()})",
+                    message = "The GCC compiler server returned HTTP ${response.code()}. Trying backup or retry in a moment."
                 )
             }
 
-            if (!body.message.isNullOrBlank() && body.compile == null && body.run == null) {
-                return@withContext CompilerResult.NetworkError(
-                    title = "Compiler Notice",
-                    message = body.message
-                )
-            }
+            val body = response.body() ?: return null
+            val elapsedMs = max(1L, (System.nanoTime() - startTimeNs) / 1_000_000L)
+            val gccLabel = formatWandboxLabel(compilerId)
 
-            val gccVersion = "GCC ${body.version ?: preferredVersion}"
+            val compilerErr = stripAnsi(body.compilerError.orEmpty().ifBlank { body.compilerMessage.orEmpty() }).trim()
+            val diagnostics = parseGccDiagnostics(compilerErr)
+            val programOut = stripAnsi(body.programOutput.orEmpty())
+            val programErr = stripAnsi(body.programError.orEmpty())
+            val exitCode = body.status?.toIntOrNull()
+            val signal = body.signal?.takeIf { it.isNotBlank() }
 
-            // 1. Check Compilation Stage
-            val compileStage = body.compile
-            val compileStderr = compileStage?.stderr.orEmpty().trim()
-            val compileDiagnostics = parseGccDiagnostics(compileStderr)
+            val hasCompileErrors = diagnostics.any { it.severity == DiagnosticSeverity.ERROR } ||
+                (compilerErr.isNotBlank() && programOut.isEmpty() && programErr.isEmpty() && (exitCode ?: 0) != 0)
 
-            if (compileStage != null && (compileStage.code ?: 0) != 0) {
-                val rawError = compileStderr.ifBlank {
-                    compileStage.output.orEmpty().trim().ifBlank {
-                        "Compilation failed with exit code ${compileStage.code}."
-                    }
-                }
-                return@withContext CompilerResult.CompileError(
-                    rawStderr = rawError,
-                    diagnostics = compileDiagnostics,
+            if (hasCompileErrors) {
+                return CompilerResult.CompileError(
+                    rawStderr = compilerErr.ifBlank { "Compilation failed." },
+                    diagnostics = diagnostics,
                     executionTimeMs = elapsedMs,
-                    gccVersion = gccVersion
+                    gccVersion = gccLabel
                 )
             }
 
-            // 2. Check Runtime Stage
-            val runStage = body.run
-            if (runStage == null) {
-                return@withContext CompilerResult.NetworkError(
-                    title = "Missing Execution Output",
-                    message = "Compilation completed, but no execution output was returned."
-                )
-            }
-
-            val stdout = runStage.stdout.orEmpty()
-            val stderr = runStage.stderr.orEmpty()
-            val exitCode = runStage.code ?: 0
-            val signal = runStage.signal
-
-            if (signal != null || exitCode != 0) {
-                val hint = explainSignalOrExit(signal, exitCode)
-                return@withContext CompilerResult.RuntimeError(
-                    stdout = stdout,
-                    stderr = stderr,
+            if (signal != null || (exitCode != null && exitCode != 0)) {
+                return CompilerResult.RuntimeError(
+                    stdout = programOut,
+                    stderr = programErr,
                     exitCode = exitCode,
                     signal = signal,
-                    friendlyHint = hint,
+                    friendlyHint = explainSignalOrExit(signal, exitCode ?: -1),
                     executionTimeMs = elapsedMs,
-                    gccVersion = gccVersion
+                    gccVersion = gccLabel
                 )
             }
 
             CompilerResult.Success(
-                stdout = stdout,
-                stderr = stderr,
-                compileWarnings = compileDiagnostics,
-                exitCode = exitCode,
+                stdout = programOut,
+                stderr = programErr,
+                compileWarnings = diagnostics,
+                exitCode = exitCode ?: 0,
                 executionTimeMs = elapsedMs,
-                gccVersion = gccVersion
+                gccVersion = gccLabel
             )
         } catch (_: SocketTimeoutException) {
             CompilerResult.NetworkError(
                 title = "Execution Timed Out",
-                message = "The compiler or program took too long to respond. Check for infinite loops or missing values in Input (stdin) for scanf().",
+                message = "The compiler or program took too long to respond. Check for infinite loops or missing stdin values for scanf().",
                 isTimeout = true
             )
         } catch (_: UnknownHostException) {
             CompilerResult.NetworkError(
                 title = "No Internet Connection",
-                message = "Cannot reach emkc.org to compile C code. Connect to Wi-Fi or mobile data and try again."
+                message = "Cannot reach the online GCC compiler. Connect to Wi-Fi or mobile data and try again."
             )
         } catch (e: IOException) {
             CompilerResult.NetworkError(
                 title = "Network Error",
                 message = "Connection failed while contacting the compiler engine: ${e.localizedMessage ?: "Network unavailable"}."
             )
-        } catch (e: Exception) {
-            CompilerResult.NetworkError(
-                title = "Unexpected Error",
-                message = e.localizedMessage ?: "An unexpected error occurred during compilation."
-            )
-        }
-    }
-
-    private suspend fun resolveLatestCVersion(): String? {
-        return try {
-            val res = apiService.getRuntimes()
-            if (res.isSuccessful) {
-                res.body()?.firstOrNull { it.language.equals("c", ignoreCase = true) }?.version
-            } else {
-                null
-            }
         } catch (_: Exception) {
             null
         }
     }
 
+    private suspend fun discoverWandboxCCompiler(): String? {
+        return try {
+            val res = wandboxApi.listCompilers()
+            if (!res.isSuccessful) return null
+            val list = res.body().orEmpty()
+            list.firstOrNull {
+                it.language.equals("C", ignoreCase = true) && it.name.startsWith("gcc-", ignoreCase = true)
+            }?.name ?: list.firstOrNull {
+                it.language.equals("C", ignoreCase = true)
+            }?.name
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun runViaGodbolt(
+        code: String,
+        stdin: String,
+        startTimeNs: Long
+    ): CompilerResult? {
+        val compilerIds = listOf("cg142", "cg132", "cclang1810")
+        var lastNetworkError: CompilerResult.NetworkError? = null
+
+        for (compilerId in compilerIds) {
+            try {
+                val response = godboltApi.compile(
+                    compilerId = compilerId,
+                    request = GodboltCompileRequest(
+                        source = code,
+                        lang = "c",
+                        options = GodboltOptions(
+                            userArguments = "-Wall",
+                            executeParameters = GodboltExecuteParameters(
+                                args = emptyList(),
+                                stdin = stdin
+                            ),
+                            filters = GodboltFilters(execute = true)
+                        )
+                    )
+                )
+
+                if (!response.isSuccessful) {
+                    lastNetworkError = CompilerResult.NetworkError(
+                        title = "Compiler Server Unavailable (HTTP ${response.code()})",
+                        message = "Backup GCC compiler returned HTTP ${response.code()}. Please try again in a moment."
+                    )
+                    continue
+                }
+
+                val body = response.body() ?: continue
+                val elapsedMs = max(1L, (System.nanoTime() - startTimeNs) / 1_000_000L)
+                val gccLabel = when (compilerId) {
+                    "cg142" -> "GCC 14.2"
+                    "cg132" -> "GCC 13.2"
+                    else -> "Clang C"
+                }
+
+                val execResult = body.execResult
+                val buildStderr = stripAnsi(
+                    (execResult?.buildResult?.stderr ?: body.stderr)
+                        .orEmpty()
+                        .joinToString("\n") { it.text }
+                ).trim()
+                val buildCode = execResult?.buildResult?.code ?: body.code ?: 0
+                val diagnostics = parseGccDiagnostics(buildStderr)
+
+                if (buildCode != 0 || execResult?.didExecute == false) {
+                    return CompilerResult.CompileError(
+                        rawStderr = buildStderr.ifBlank { "Compilation failed with exit code $buildCode." },
+                        diagnostics = diagnostics,
+                        executionTimeMs = elapsedMs,
+                        gccVersion = gccLabel
+                    )
+                }
+
+                val stdout = stripAnsi(
+                    execResult?.stdout.orEmpty().joinToString("\n") { it.text }
+                )
+                val stderr = stripAnsi(
+                    execResult?.stderr.orEmpty().joinToString("\n") { it.text }
+                )
+                val runCode = execResult?.code ?: 0
+
+                if (runCode != 0) {
+                    return CompilerResult.RuntimeError(
+                        stdout = stdout,
+                        stderr = stderr,
+                        exitCode = runCode,
+                        signal = null,
+                        friendlyHint = explainSignalOrExit(null, runCode),
+                        executionTimeMs = elapsedMs,
+                        gccVersion = gccLabel
+                    )
+                }
+
+                return CompilerResult.Success(
+                    stdout = stdout,
+                    stderr = stderr,
+                    compileWarnings = diagnostics,
+                    exitCode = 0,
+                    executionTimeMs = elapsedMs,
+                    gccVersion = gccLabel
+                )
+            } catch (_: SocketTimeoutException) {
+                return CompilerResult.NetworkError(
+                    title = "Execution Timed Out",
+                    message = "The compiler or program took too long to respond. Check for infinite loops or missing stdin values for scanf().",
+                    isTimeout = true
+                )
+            } catch (_: UnknownHostException) {
+                return CompilerResult.NetworkError(
+                    title = "No Internet Connection",
+                    message = "Cannot reach the online GCC compiler. Connect to Wi-Fi or mobile data and try again."
+                )
+            } catch (e: IOException) {
+                lastNetworkError = CompilerResult.NetworkError(
+                    title = "Network Error",
+                    message = "Connection failed while contacting the compiler engine: ${e.localizedMessage ?: "Network unavailable"}."
+                )
+            } catch (_: Exception) {
+                continue
+            }
+        }
+
+        return lastNetworkError
+    }
+
+    private fun formatWandboxLabel(compilerId: String): String {
+        return when {
+            compilerId.equals("gcc-head-c", ignoreCase = true) -> "GCC C (Latest)"
+            compilerId.startsWith("gcc-", ignoreCase = true) -> {
+                val ver = compilerId.removePrefix("gcc-").removeSuffix("-c")
+                "GCC $ver"
+            }
+            else -> compilerId.uppercase()
+        }
+    }
+
     companion object {
+        private val ANSI_REGEX = Regex("""\u001B\[[0-9;]*[a-zA-Z]""")
+
         private val GCC_DIAGNOSTIC_REGEX = Regex(
             pattern = """^[^:\n]+:(\d+):(?:(\d+):)?\s*(fatal error|error|warning|note):\s*(.+)$""",
             options = setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE)
         )
 
+        fun stripAnsi(input: String): String = ANSI_REGEX.replace(input, "")
+
         fun parseGccDiagnostics(stderr: String): List<CompilerDiagnostic> {
-            if (stderr.isBlank()) return emptyList()
-            return GCC_DIAGNOSTIC_REGEX.findAll(stderr).mapNotNull { match ->
+            val clean = stripAnsi(stderr)
+            if (clean.isBlank()) return emptyList()
+            return GCC_DIAGNOSTIC_REGEX.findAll(clean).mapNotNull { match ->
                 val line = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
                 val col = match.groupValues[2].toIntOrNull()
                 val levelRaw = match.groupValues[3].lowercase()
@@ -265,10 +373,10 @@ class CompilerRepository(
 
         private fun explainSignalOrExit(signal: String?, exitCode: Int): String? {
             return when (signal?.uppercase()) {
-                "SIGSEGV" -> "Segmentation Fault (SIGSEGV): Invalid memory access. Check array bounds, uninitialized pointers, or missing '&' in scanf()."
-                "SIGFPE" -> "Arithmetic Exception (SIGFPE): Division or modulo by zero."
-                "SIGKILL" -> "Process Killed (SIGKILL): Execution exceeded time or memory limits (possible infinite loop)."
-                "SIGABRT" -> "Program Aborted (SIGABRT): Assertion failed or heap memory corruption."
+                "SIGSEGV", "SEGMENTATION FAULT" -> "Segmentation Fault (SIGSEGV): Invalid memory access. Check array bounds, uninitialized pointers, or missing '&' in scanf()."
+                "SIGFPE", "FLOATING POINT EXCEPTION" -> "Arithmetic Exception (SIGFPE): Division or modulo by zero."
+                "SIGKILL", "KILLED" -> "Process Killed (SIGKILL): Execution exceeded time or memory limits (possible infinite loop)."
+                "SIGABRT", "ABORTED" -> "Program Aborted (SIGABRT): Assertion failed or heap memory corruption."
                 else -> if (exitCode != 0) "Program exited with non-zero status ($exitCode)." else null
             }
         }

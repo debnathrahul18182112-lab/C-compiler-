@@ -187,7 +187,7 @@ fun CodeEditorPane(
                             text = line.toString(),
                             style = TextStyle(
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = (fontSizeSp * 0.88f).sp,
+                                fontSize = fontSizeSp.sp,
                                 lineHeight = lineHeightSp,
                                 fontWeight = if (isActive || isError) FontWeight.SemiBold else FontWeight.Normal,
                                 color = numColor,

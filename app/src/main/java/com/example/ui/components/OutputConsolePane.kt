@@ -439,7 +439,7 @@ private fun ConsoleStatusHeader(
             accent = WarningAmber,
             bg = WarningAmberBg,
             icon = if (result.isTimeout) Icons.Rounded.Schedule else Icons.Rounded.WifiOff,
-            meta = "Piston GCC API"
+            meta = "GCC Cloud Engine"
         )
         is CompilerResult.ValidationError -> StatusMeta(
             label = "EMPTY CODE",

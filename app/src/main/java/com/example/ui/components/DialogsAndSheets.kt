@@ -189,7 +189,7 @@ fun AboutDeveloperDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("Kotlin", "Jetpack Compose", "Material 3", "GCC 10.2 (Piston)", "SAF .c Export").forEach { tech ->
+                        listOf("Kotlin", "Jetpack Compose", "Material 3", "GCC C11 Engine", "SAF .c Export").forEach { tech ->
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = SurfaceContainerHigh,
