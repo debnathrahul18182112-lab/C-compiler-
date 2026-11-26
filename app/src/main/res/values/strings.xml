@@ -4,7 +4,7 @@
     <string name="developed_by_credit">Developed by Rahul Debnath</string>
     <string name="developer_name">Rahul Debnath</string>
     <string name="developer_role">Android &amp; C Systems Developer</string>
-    <string name="version_label">Version 1.0 • GCC Real-Time Engine</string>
+    <string name="version_label">Version 1.1 • Dual GCC Engine</string>
 
     <!-- Navigation & Top Bar -->
     <string name="cd_open_drawer">Open navigation drawer</string>

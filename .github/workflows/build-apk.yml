@@ -47,24 +47,22 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Prepare C-Studio.apk
-        run: cp app/build/outputs/apk/debug/app-debug.apk C-Studio.apk
+      - name: Prepare versioned APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk C-Studio-v1.1.apk
 
       - name: Upload C-Studio APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: C-Studio-APK
-          path: C-Studio.apk
+          name: C-Studio-v1.1-APK
+          path: C-Studio-v1.1.apk
           if-no-files-found: error
 
-      - name: Publish Direct Download Release
+      - name: Publish Versioned Direct Download Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest C-Studio.apk --clobber
-          else
-            gh release create latest C-Studio.apk \
-              --title "C-Studio v1.0 (by Rahul Debnath)" \
-              --notes "Tap C-Studio.apk below to download and install directly on Android."
-          fi
+          TAG="v1.1-b${{ github.run_number }}"
+          gh release create "$TAG" C-Studio-v1.1.apk \
+            --title "C-Studio v1.1 (Build #${{ github.run_number }}) - Fixed GCC Compiler" \
+            --notes "Updated C-Studio with free Wandbox + Godbolt GCC compiler engines (fixes Piston HTTP 401). Uninstall older v1.0 first, then install C-Studio-v1.1.apk." \
+            --latest
