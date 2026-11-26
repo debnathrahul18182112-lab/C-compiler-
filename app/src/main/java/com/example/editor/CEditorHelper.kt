@@ -258,7 +258,7 @@ object CEditorHelper {
     private val BLOCK_COMMENT_REGEX = Regex("""/\*[\s\S]*?\*/""")
     private val LINE_COMMENT_REGEX = Regex("""//[^\n]*""")
     private val STRING_LITERAL_REGEX = Regex(""""(?:\\.|[^"\\])*"""")
-    private val STDIN_CALL_REGEX = Regex("""\b(scanf|vscanf|getchar|gets)\s*\(|\b(fgets|getc|fscanf)\s*\([^;]*\bstdin\b""")
+    private val STDIN_CALL_REGEX = Regex("""\b(scanf|scanf_s|vscanf|getchar|gets)\s*\(|\b(fgets|getc|fscanf)\s*\([^;]*\bstdin\b""")
     private val PRINTF_PROMPT_REGEX = Regex("""\bprintf\s*\(\s*"((?:\\.|[^"\\])*)"\s*\)""")
 
     /**

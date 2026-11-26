@@ -22,7 +22,8 @@ import java.util.concurrent.TimeUnit
 data class WandboxCompileRequest(
     @Json(name = "code") val code: String,
     @Json(name = "compiler") val compiler: String = "gcc-head-c",
-    @Json(name = "options") val options: String = "warning,c11",
+    @Json(name = "options") val options: String = "",
+    @Json(name = "compiler-option-raw") val compilerOptionRaw: String = "-std=gnu17\n-lm\n-fcommon",
     @Json(name = "stdin") val stdin: String = ""
 )
 
@@ -69,7 +70,7 @@ data class GodboltFilters(
 
 @JsonClass(generateAdapter = true)
 data class GodboltOptions(
-    @Json(name = "userArguments") val userArguments: String = "-Wall",
+    @Json(name = "userArguments") val userArguments: String = "-std=gnu17 -lm -fcommon",
     @Json(name = "executeParameters") val executeParameters: GodboltExecuteParameters,
     @Json(name = "filters") val filters: GodboltFilters = GodboltFilters(execute = true)
 )

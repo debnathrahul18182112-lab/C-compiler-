@@ -48,21 +48,21 @@ jobs:
         run: gradle :app:assembleDebug --no-daemon
 
       - name: Prepare versioned APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk C-Studio-v1.2.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk C-Studio-v1.4.apk
 
       - name: Upload C-Studio APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: C-Studio-v1.2-APK
-          path: C-Studio-v1.2.apk
+          name: C-Studio-v1.4-APK
+          path: C-Studio-v1.4.apk
           if-no-files-found: error
 
       - name: Publish Versioned Direct Download Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.2-b${{ github.run_number }}"
-          gh release create "$TAG" C-Studio-v1.2.apk \
-            --title "C-Studio v1.2 (Build #${{ github.run_number }}) - Interactive Output Input" \
-            --notes "Type scanf() inputs directly inside the Output terminal screen! Uninstall older version first, then install C-Studio-v1.2.apk." \
+          TAG="v1.4-b${{ github.run_number }}"
+          gh release create "$TAG" C-Studio-v1.4.apk \
+            --title "C-Studio v1.4 (Build #${{ github.run_number }}) - Full VS Code / PC C Compatibility" \
+            --notes "Full PC/VS Code C support: -lm math.h linking, GNU17 standard, live interactive scanf() terminal, void main(), conio.h/getch/clrscr, gets(), fflush(stdin), strrev/strupr/strlwr. Uninstall older version first, then install C-Studio-v1.4.apk." \
             --latest

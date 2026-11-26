@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,12 +30,11 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.KeyboardReturn
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WifiOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,7 +42,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,13 +88,12 @@ import com.example.ui.theme.WarningAmberBg
 @Composable
 fun OutputConsolePane(
     executionState: ExecutionUiState,
-    stdinText: String,
     codeUsesInput: Boolean,
     fontSizeSp: Float,
     onJumpToLine: (Int) -> Unit,
     onCopyOutput: (String) -> Unit,
     onSubmitTerminalInput: (String) -> Unit,
-    onRunWithoutInput: () -> Unit,
+    onRestartProgram: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -113,16 +109,18 @@ fun OutputConsolePane(
         ) {
             when (executionState) {
                 ExecutionUiState.Idle -> IdleOutputView()
-                is ExecutionUiState.AwaitingInput -> AwaitingInputView(
-                    detectedPrompts = executionState.detectedPrompts,
+                ExecutionUiState.Running -> RunningOutputView()
+                is ExecutionUiState.InteractiveSession -> InteractiveTerminalSessionView(
+                    session = executionState,
                     fontSizeSp = fontSizeSp,
                     onSubmitInput = onSubmitTerminalInput,
-                    onRunWithoutInput = onRunWithoutInput
+                    onRestart = onRestartProgram,
+                    onCopyOutput = onCopyOutput
                 )
-                ExecutionUiState.Running -> RunningOutputView()
                 is ExecutionUiState.Completed -> CompletedOutputView(
                     result = executionState.result,
                     usedStdin = executionState.usedStdin,
+                    wasInteractiveSession = executionState.wasInteractiveSession,
                     fontSizeSp = fontSizeSp,
                     onJumpToLine = onJumpToLine,
                     onCopyOutput = onCopyOutput
@@ -130,15 +128,14 @@ fun OutputConsolePane(
             }
         }
 
-        // Interactive Terminal Input Bar — type input & re-run directly inside Output!
-        val showInlineInputBar = executionState !is ExecutionUiState.AwaitingInput &&
-            executionState !is ExecutionUiState.Running &&
-            (codeUsesInput || stdinText.isNotBlank())
-
-        if (showInlineInputBar) {
+        // Quick re-run bar after a program completes if it accepts stdin
+        if (executionState is ExecutionUiState.Completed && codeUsesInput) {
             InteractiveTerminalInputBar(
-                initialText = stdinText,
+                placeholder = "Type new input & tap Send to run again…",
                 fontSizeSp = fontSizeSp,
+                enabled = true,
+                autoFocus = false,
+                clearOnSubmit = true,
                 onSubmit = onSubmitTerminalInput
             )
         }
@@ -182,20 +179,15 @@ fun OutputConsolePane(
 }
 
 @Composable
-private fun AwaitingInputView(
-    detectedPrompts: List<String>,
+private fun InteractiveTerminalSessionView(
+    session: ExecutionUiState.InteractiveSession,
     fontSizeSp: Float,
     onSubmitInput: (String) -> Unit,
-    onRunWithoutInput: () -> Unit
+    onRestart: () -> Unit,
+    onCopyOutput: (String) -> Unit
 ) {
-    var inputDraft by remember { mutableStateOf("") }
-    val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboardController?.show()
-    }
+    val verticalScroll = rememberScrollState()
+    val horizontalScroll = rememberScrollState()
 
     val terminalStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
@@ -204,7 +196,13 @@ private fun AwaitingInputView(
         color = TextPrimary
     )
 
-    // Header strip
+    // Auto-scroll to latest line whenever transcript updates
+    LaunchedEffect(session.transcript, session.isExecutingTurn) {
+        verticalScroll.animateScrollTo(verticalScroll.maxValue)
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Live Terminal Status Header
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -213,191 +211,159 @@ private fun AwaitingInputView(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = ElectricCyan.copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = ElectricCyan.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f))
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardReturn,
-                    contentDescription = null,
-                    tint = ElectricCyan,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "WAITING FOR INPUT",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = ElectricCyan,
-                        fontWeight = FontWeight.Bold
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (session.isExecutingTurn) {
+                        CircularProgressIndicator(
+                            color = ElectricCyan,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardReturn,
+                            contentDescription = null,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (session.isExecutingTurn) "EXECUTING…" else "WAITING FOR INPUT",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = ElectricCyan,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        modifier = Modifier.testTag("live_terminal_status")
                     )
-                )
+                }
             }
-        }
 
-        TextButton(
-            onClick = {
-                keyboardController?.hide()
-                onRunWithoutInput()
-            },
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            modifier = Modifier.testTag("run_without_input_button")
-        ) {
             Text(
-                text = "Run empty",
-                style = MaterialTheme.typography.labelMedium,
+                text = session.gccVersion,
+                style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary
             )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (session.transcript.isNotBlank()) {
+                IconButton(
+                    onClick = { onCopyOutput(session.transcript) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.action_copy_output),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = onRestart,
+                enabled = !session.isExecutingTurn,
+                modifier = Modifier
+                    .size(34.dp)
+                    .testTag("restart_session_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Restart program",
+                    tint = if (session.isExecutingTurn) TextMuted else TextPrimary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
     }
 
     HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
 
+    // Scrollable Live Terminal Output Area
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .weight(1f)
+            .fillMaxWidth()
+            .background(Color(0xFF0A0D12))
+            .verticalScroll(verticalScroll)
+            .horizontalScroll(horizontalScroll)
+            .padding(14.dp)
+            .testTag("live_terminal_transcript")
     ) {
-        // Terminal Window Simulation showing the program's prompt
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF0A0D12),
-            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.4f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "$ ./a.out",
-                    style = MaterialTheme.typography.labelSmall.copy(color = TealAccent)
+        SelectionContainer {
+            Text(
+                text = session.transcript.ifEmpty { "$ ./a.out\n" },
+                style = terminalStyle
+            )
+        }
+
+        if (session.isExecutingTurn) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    color = ElectricCyan,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(14.dp)
                 )
-
-                if (detectedPrompts.isNotEmpty()) {
-                    detectedPrompts.forEach { prompt ->
-                        Text(
-                            text = prompt,
-                            style = terminalStyle.copy(
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Medium
-                            )
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "Your program reads input via scanf(). Type the input value(s) below:",
-                        style = terminalStyle.copy(color = TextSecondary)
-                    )
-                }
-
-                // Inline Interactive Input Field right inside the Output terminal
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = ElevatedChrome,
-                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Text(
-                            text = "> ",
-                            style = terminalStyle.copy(
-                                color = RunEmerald,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        BasicTextField(
-                            value = inputDraft,
-                            onValueChange = { inputDraft = it },
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(focusRequester)
-                                .testTag("output_awaiting_input_field"),
-                            textStyle = terminalStyle.copy(color = ElectricCyan),
-                            cursorBrush = SolidColor(ElectricCyan),
-                            keyboardOptions = KeyboardOptions(
-                                imeAction = ImeAction.Send
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onSend = {
-                                    keyboardController?.hide()
-                                    onSubmitInput(inputDraft)
-                                }
-                            ),
-                            decorationBox = { inner ->
-                                if (inputDraft.isEmpty()) {
-                                    Text(
-                                        text = "Type value here (e.g. 145)...",
-                                        style = terminalStyle.copy(color = TextMuted.copy(alpha = 0.7f))
-                                    )
-                                }
-                                inner()
-                            }
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Multiple values? Separate with spaces.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            keyboardController?.hide()
-                            onSubmitInput(inputDraft)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RunEmerald,
-                            contentColor = RunEmeraldDark
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("output_submit_input_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Run",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Processing input…",
+                    style = MaterialTheme.typography.labelSmall.copy(color = ElectricCyan)
+                )
             }
         }
+    }
+
+        // Live Input Box pinned right at the bottom of the Output Terminal
+        InteractiveTerminalInputBar(
+            placeholder = if (session.isExecutingTurn) "Running…" else "Type input here & tap Send…",
+            fontSizeSp = fontSizeSp,
+            enabled = !session.isExecutingTurn,
+            autoFocus = !session.isExecutingTurn,
+            clearOnSubmit = true,
+            onSubmit = onSubmitInput
+        )
     }
 }
 
 @Composable
 private fun InteractiveTerminalInputBar(
-    initialText: String,
+    placeholder: String,
     fontSizeSp: Float,
+    enabled: Boolean,
+    autoFocus: Boolean,
+    clearOnSubmit: Boolean,
     onSubmit: (String) -> Unit
 ) {
-    var draft by remember(initialText) { mutableStateOf(initialText) }
+    var draft by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            runCatching { focusRequester.requestFocus() }
+            keyboardController?.show()
+        }
+    }
+
+    val triggerSend: () -> Unit = {
+        if (enabled) {
+            val toSend = draft
+            if (clearOnSubmit) draft = ""
+            onSubmit(toSend)
+        }
+    }
 
     HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
     Row(
@@ -411,52 +377,54 @@ private fun InteractiveTerminalInputBar(
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = Color(0xFF0A0D12),
-            border = BorderStroke(1.dp, HairlineBorder),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (enabled) ElectricCyan.copy(alpha = 0.55f) else HairlineBorder
+            ),
             modifier = Modifier.weight(1f)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "stdin>",
+                    text = ">",
                     style = TextStyle(
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TealAccent
+                        color = RunEmerald
                     )
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
+                    enabled = enabled,
                     modifier = Modifier
                         .weight(1f)
+                        .focusRequester(focusRequester)
                         .testTag("output_inline_stdin_field"),
                     textStyle = TextStyle(
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = fontSizeSp.coerceAtMost(15f).sp,
-                        color = TextPrimary
+                        fontSize = fontSizeSp.coerceAtMost(16f).sp,
+                        color = ElectricCyan
                     ),
                     cursorBrush = SolidColor(ElectricCyan),
                     maxLines = 3,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
-                        onSend = {
-                            keyboardController?.hide()
-                            onSubmit(draft)
-                        }
+                        onSend = { triggerSend() }
                     ),
                     decorationBox = { inner ->
                         if (draft.isEmpty()) {
                             Text(
-                                text = "Type new input & tap Send to re-run…",
+                                text = placeholder,
                                 style = TextStyle(
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 12.5.sp,
+                                    fontSize = 13.sp,
                                     color = TextMuted
                                 ),
                                 maxLines = 1
@@ -470,20 +438,17 @@ private fun InteractiveTerminalInputBar(
 
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = RunEmerald,
+            color = if (enabled) RunEmerald else RunEmerald.copy(alpha = 0.35f),
             modifier = Modifier
-                .size(42.dp)
+                .size(44.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .clickable {
-                    keyboardController?.hide()
-                    onSubmit(draft)
-                }
+                .clickable(enabled = enabled, onClick = triggerSend)
                 .testTag("output_inline_run_button")
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Send,
-                    contentDescription = "Run with input",
+                    contentDescription = "Send input",
                     tint = RunEmeraldDark,
                     modifier = Modifier.size(20.dp)
                 )
@@ -568,6 +533,7 @@ private fun RunningOutputView() {
 private fun CompletedOutputView(
     result: CompilerResult,
     usedStdin: String,
+    wasInteractiveSession: Boolean,
     fontSizeSp: Float,
     onJumpToLine: (Int) -> Unit,
     onCopyOutput: (String) -> Unit
@@ -582,6 +548,7 @@ private fun CompletedOutputView(
     )
 
     val copyableText = when (result) {
+        is CompilerResult.WaitingForInput -> result.transcriptSoFar
         is CompilerResult.Success -> buildString {
             append(result.stdout)
             if (result.stderr.isNotBlank()) {
@@ -601,7 +568,6 @@ private fun CompletedOutputView(
         is CompilerResult.ValidationError -> result.message
     }
 
-    // Status Header Strip
     ConsoleStatusHeader(
         result = result,
         onCopyClick = if (copyableText.isNotBlank()) {
@@ -619,6 +585,16 @@ private fun CompletedOutputView(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         when (result) {
+            is CompilerResult.WaitingForInput -> {
+                TerminalBlock(
+                    label = "TERMINAL",
+                    labelColor = ElectricCyan,
+                    horizontalScroll = horizontalScroll
+                ) {
+                    Text(text = result.transcriptSoFar, style = consoleStyle)
+                }
+            }
+
             is CompilerResult.Success -> {
                 if (result.compileWarnings.isNotEmpty()) {
                     DiagnosticsSection(
@@ -627,7 +603,7 @@ private fun CompletedOutputView(
                     )
                 }
 
-                if (usedStdin.isNotBlank()) {
+                if (usedStdin.isNotBlank() && !wasInteractiveSession) {
                     TerminalBlock(
                         label = "INPUT (STDIN)",
                         labelColor = TealAccent,
@@ -643,7 +619,7 @@ private fun CompletedOutputView(
                 }
 
                 TerminalBlock(
-                    label = "OUTPUT (STDOUT)",
+                    label = if (wasInteractiveSession) "TERMINAL OUTPUT" else "OUTPUT (STDOUT)",
                     labelColor = RunEmerald,
                     horizontalScroll = horizontalScroll
                 ) {
@@ -731,19 +707,6 @@ private fun CompletedOutputView(
                     }
                 }
 
-                if (usedStdin.isNotBlank()) {
-                    TerminalBlock(
-                        label = "INPUT (STDIN)",
-                        labelColor = TealAccent,
-                        horizontalScroll = rememberScrollState()
-                    ) {
-                        Text(
-                            text = usedStdin.trimEnd(),
-                            style = consoleStyle.copy(color = ElectricCyan)
-                        )
-                    }
-                }
-
                 if (result.stdout.isNotBlank()) {
                     TerminalBlock(
                         label = "STDOUT (BEFORE EXIT)",
@@ -801,6 +764,13 @@ private fun ConsoleStatusHeader(
     onCopyClick: (() -> Unit)?
 ) {
     val (statusLabel, accentColor, bgColor, icon, metaText) = when (result) {
+        is CompilerResult.WaitingForInput -> StatusMeta(
+            label = "WAITING FOR INPUT",
+            accent = ElectricCyan,
+            bg = ElectricCyan.copy(alpha = 0.14f),
+            icon = Icons.Rounded.KeyboardReturn,
+            meta = "${result.executionTimeMs} ms • ${result.gccVersion}"
+        )
         is CompilerResult.Success -> StatusMeta(
             label = "SUCCESS • Exit ${result.exitCode}",
             accent = RunEmerald,

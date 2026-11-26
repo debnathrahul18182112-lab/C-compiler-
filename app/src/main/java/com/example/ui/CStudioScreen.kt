@@ -501,13 +501,12 @@ fun CStudioScreen(
                                 } else {
                                     OutputConsolePane(
                                         executionState = uiState.executionState,
-                                        stdinText = uiState.stdinText,
                                         codeUsesInput = codeUsesInput,
                                         fontSizeSp = uiState.fontSizeSp,
                                         onJumpToLine = viewModel::jumpToLine,
                                         onCopyOutput = copyOutputToClipboard,
-                                        onSubmitTerminalInput = viewModel::submitTerminalInputAndRun,
-                                        onRunWithoutInput = { viewModel.runCode(forceExecute = true) }
+                                        onSubmitTerminalInput = viewModel::submitTerminalInput,
+                                        onRestartProgram = viewModel::runCode
                                     )
                                 }
                             }
@@ -626,13 +625,12 @@ fun CStudioScreen(
                                     WorkspaceTab.OUTPUT -> {
                                         OutputConsolePane(
                                             executionState = uiState.executionState,
-                                            stdinText = uiState.stdinText,
                                             codeUsesInput = codeUsesInput,
                                             fontSizeSp = uiState.fontSizeSp,
                                             onJumpToLine = viewModel::jumpToLine,
                                             onCopyOutput = copyOutputToClipboard,
-                                            onSubmitTerminalInput = viewModel::submitTerminalInputAndRun,
-                                            onRunWithoutInput = { viewModel.runCode(forceExecute = true) }
+                                            onSubmitTerminalInput = viewModel::submitTerminalInput,
+                                            onRestartProgram = viewModel::runCode
                                         )
                                     }
                                 }
@@ -695,7 +693,7 @@ private fun OutputTabLabel(executionState: ExecutionUiState) {
                 is CompilerResult.RuntimeError -> ErrorCrimson
                 else -> null
             }
-            is ExecutionUiState.AwaitingInput,
+            is ExecutionUiState.InteractiveSession,
             ExecutionUiState.Running -> ElectricCyan
             ExecutionUiState.Idle -> null
         }

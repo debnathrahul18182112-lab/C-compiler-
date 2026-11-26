@@ -67,4 +67,37 @@ class ExampleUnitTest {
         assertEquals(sample, highlighted.text)
         assertTrue(highlighted.spanStyles.isNotEmpty())
     }
+
+    @Test
+    fun `interactive shim parses wait sentinel and echoes typed turns inline`() {
+        val raw = "Enter your guess: \u001EToo low!\nEnter your guess: \n__CSTUDIO_WAIT_INPUT__\n"
+        val parsed = com.example.editor.CInteractiveShim.parseInteractiveOutput(raw, listOf("50"))
+        assertTrue(parsed.isWaitingForInput)
+        assertEquals("Enter your guess: 50\nToo low!\nEnter your guess: ", parsed.displayTranscript)
+    }
+
+    @Test
+    fun `usesStandardInput detects scanf while ignoring comments`() {
+        val withScanf = "#include <stdio.h>\nint main(){ int x; scanf(\"%d\", &x); return 0; }"
+        val onlyComment = "#include <stdio.h>\nint main(){ /* scanf(\"%d\", &x); */ printf(\"hi\"); }"
+        assertTrue(CEditorHelper.usesStandardInput(withScanf))
+        assertEquals(false, CEditorHelper.usesStandardInput(onlyComment))
+    }
+
+    @Test
+    fun `normalizePcSource preserves line count for conio and void main`() {
+        val pcCode = """
+            #include <stdio.h>
+            #include <conio.h>
+            void main() {
+                clrscr();
+                printf("Hello");
+                getch();
+            }
+        """.trimIndent()
+        val normalized = com.example.editor.CInteractiveShim.normalizePcSource(pcCode)
+        assertEquals(pcCode.lines().size, normalized.lines().size)
+        assertTrue(normalized.contains("int main("))
+        assertEquals(false, normalized.contains("<conio.h>"))
+    }
 }

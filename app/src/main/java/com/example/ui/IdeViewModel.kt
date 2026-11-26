@@ -29,11 +29,17 @@ enum class WorkspaceTab {
 
 sealed interface ExecutionUiState {
     data object Idle : ExecutionUiState
-    data class AwaitingInput(val detectedPrompts: List<String>) : ExecutionUiState
     data object Running : ExecutionUiState
+    data class InteractiveSession(
+        val transcript: String,
+        val isExecutingTurn: Boolean,
+        val turnCount: Int,
+        val gccVersion: String
+    ) : ExecutionUiState
     data class Completed(
         val result: CompilerResult,
-        val usedStdin: String = ""
+        val usedStdin: String = "",
+        val wasInteractiveSession: Boolean = false
     ) : ExecutionUiState
 }
 
@@ -71,6 +77,10 @@ class IdeViewModel(
     private val undoStack = ArrayDeque<TextFieldValue>()
     private val redoStack = ArrayDeque<TextFieldValue>()
     private val maxHistorySize = 60
+
+    // Live interactive terminal session state (for multi-turn scanf / while-loop games)
+    private var activeSessionSeed: Long? = null
+    private var activeSessionTurns: MutableList<String> = mutableListOf()
 
     private var runJob: Job? = null
 
@@ -188,6 +198,7 @@ class IdeViewModel(
             pushUndoSnapshot(current)
             redoStack.clear()
         }
+        resetInteractiveSession()
         _uiState.update { state ->
             state.copy(
                 fileName = template.fileName,
@@ -219,6 +230,7 @@ class IdeViewModel(
         val current = _uiState.value.codeFieldValue
         pushUndoSnapshot(current)
         redoStack.clear()
+        resetInteractiveSession()
         val cleanName = fileName.ifBlank { "program.c" }
         _uiState.update { state ->
             state.copy(
@@ -252,6 +264,7 @@ class IdeViewModel(
             pushUndoSnapshot(current)
             redoStack.clear()
         }
+        resetInteractiveSession()
         _uiState.update { state ->
             state.copy(
                 codeFieldValue = TextFieldValue(""),
@@ -268,45 +281,142 @@ class IdeViewModel(
     }
 
     /**
-     * Compiles and runs the active C code.
-     * If the program reads stdin (scanf/fgets/getchar) and no input has been typed yet,
-     * switches to the Output terminal in interactive AwaitingInput mode so the user can type
-     * values directly inside the Output screen!
+     * Starts a fresh compilation & execution of the C program.
+     * - If the program uses scanf()/fgets()/getchar() and the Input (stdin) tab is empty,
+     *   launches a live turn-by-turn Interactive Terminal Session right inside the Output screen
+     *   so single-input AND do/while loop games (like Number Guessing) work seamlessly!
+     * - If the user pre-filled values in the Input (stdin) tab, runs directly in batch mode
+     *   (still wrapped with the EOF guard so missing extra inputs never infinite-loop!).
      */
-    fun runCode(forceExecute: Boolean = false) {
+    fun runCode() {
         val snapshot = _uiState.value
         val code = snapshot.codeFieldValue.text
+        val usesInput = code.isNotBlank() && CEditorHelper.usesStandardInput(code)
 
-        if (!forceExecute && code.isNotBlank() && snapshot.stdinText.isBlank() && CEditorHelper.usesStandardInput(code)) {
-            val prompts = CEditorHelper.extractInputPrompts(code)
-            _uiState.update {
-                it.copy(
-                    activeTab = WorkspaceTab.OUTPUT,
-                    executionState = ExecutionUiState.AwaitingInput(detectedPrompts = prompts)
-                )
+        if (usesInput) {
+            val seed = System.currentTimeMillis() / 1000L
+            activeSessionSeed = seed
+            activeSessionTurns = if (snapshot.stdinText.isNotBlank()) {
+                snapshot.stdinText
+                    .trimEnd('\n', '\r')
+                    .split('\n')
+                    .toMutableList()
+            } else {
+                mutableListOf()
             }
-            return
+            executeInteractiveTurn(
+                code = code,
+                fileName = snapshot.fileName,
+                seed = seed,
+                turns = activeSessionTurns.toList(),
+                previousTranscript = null
+            )
+        } else {
+            resetInteractiveSession()
+            executeBatch(
+                code = code,
+                stdin = snapshot.stdinText,
+                fileName = snapshot.fileName
+            )
         }
-
-        executeImmediately(code = code, stdin = snapshot.stdinText, fileName = snapshot.fileName)
     }
 
     /**
-     * Submits input typed directly inside the Output console terminal bar and runs the C program immediately.
+     * Sends the next interactive input line typed directly inside the Output terminal.
+     * If a live interactive session is active, appends this line as the next turn (preserving
+     * srand(time(0)) secret numbers and prior guesses!). Otherwise starts a fresh run with this input.
      */
-    fun submitTerminalInputAndRun(terminalInput: String) {
+    fun submitTerminalInput(inputLine: String) {
         val snapshot = _uiState.value
-        _uiState.update { it.copy(stdinText = terminalInput) }
-        executeImmediately(
-            code = snapshot.codeFieldValue.text,
-            stdin = terminalInput,
-            fileName = snapshot.fileName
-        )
+        val code = snapshot.codeFieldValue.text
+        val currentExec = snapshot.executionState
+
+        if (currentExec is ExecutionUiState.InteractiveSession && activeSessionSeed != null) {
+            val cleanLine = inputLine.trimEnd('\r', '\n')
+            activeSessionTurns.add(cleanLine)
+            val optimisticTranscript = buildString {
+                append(currentExec.transcript)
+                append(cleanLine)
+                append('\n')
+            }
+            executeInteractiveTurn(
+                code = code,
+                fileName = snapshot.fileName,
+                seed = activeSessionSeed!!,
+                turns = activeSessionTurns.toList(),
+                previousTranscript = optimisticTranscript
+            )
+        } else {
+            // Start a fresh interactive run seeded with this single input line
+            val seed = System.currentTimeMillis() / 1000L
+            activeSessionSeed = seed
+            val cleanLine = inputLine.trimEnd('\r', '\n')
+            activeSessionTurns = if (cleanLine.isNotEmpty()) {
+                cleanLine.split('\n').toMutableList()
+            } else {
+                mutableListOf()
+            }
+            executeInteractiveTurn(
+                code = code,
+                fileName = snapshot.fileName,
+                seed = seed,
+                turns = activeSessionTurns.toList(),
+                previousTranscript = null
+            )
+        }
     }
 
-    private fun executeImmediately(code: String, stdin: String, fileName: String) {
+    private fun executeInteractiveTurn(
+        code: String,
+        fileName: String,
+        seed: Long,
+        turns: List<String>,
+        previousTranscript: String?
+    ) {
         runJob?.cancel()
-        // Append trailing newline if user entered input without newline so scanf/fgets always terminates cleanly
+        val combinedStdin = if (turns.isEmpty()) "" else turns.joinToString("\n") + "\n"
+
+        runJob = viewModelScope.launch {
+            _uiState.update { state ->
+                val nextExecState = if (previousTranscript != null) {
+                    val prevVersion = (state.executionState as? ExecutionUiState.InteractiveSession)?.gccVersion
+                        ?: "GCC C"
+                    ExecutionUiState.InteractiveSession(
+                        transcript = previousTranscript,
+                        isExecutingTurn = true,
+                        turnCount = turns.size,
+                        gccVersion = prevVersion
+                    )
+                } else {
+                    ExecutionUiState.Running
+                }
+                state.copy(
+                    activeTab = WorkspaceTab.OUTPUT,
+                    executionState = nextExecState,
+                    errorLines = emptySet(),
+                    warningLines = emptySet()
+                )
+            }
+
+            val result = compilerRepository.compileAndRun(
+                code = code,
+                stdin = combinedStdin,
+                fileName = fileName,
+                interactiveSessionSeed = seed,
+                submittedTurns = turns
+            )
+
+            applyCompilerResult(
+                result = result,
+                usedStdin = combinedStdin.trimEnd(),
+                turnCount = turns.size,
+                wasInteractive = true
+            )
+        }
+    }
+
+    private fun executeBatch(code: String, stdin: String, fileName: String) {
+        runJob?.cancel()
         val normalizedStdin = if (stdin.isNotEmpty() && !stdin.endsWith("\n")) "$stdin\n" else stdin
 
         runJob = viewModelScope.launch {
@@ -325,36 +435,73 @@ class IdeViewModel(
                 fileName = fileName
             )
 
-            val errors = when (result) {
-                is CompilerResult.CompileError -> result.diagnostics
-                    .filter { it.severity == com.example.data.DiagnosticSeverity.ERROR }
-                    .map { it.line }
-                    .toSet()
-                else -> emptySet()
+            applyCompilerResult(
+                result = result,
+                usedStdin = stdin,
+                turnCount = 0,
+                wasInteractive = false
+            )
+        }
+    }
+
+    private fun applyCompilerResult(
+        result: CompilerResult,
+        usedStdin: String,
+        turnCount: Int,
+        wasInteractive: Boolean
+    ) {
+        when (result) {
+            is CompilerResult.WaitingForInput -> {
+                _uiState.update {
+                    it.copy(
+                        executionState = ExecutionUiState.InteractiveSession(
+                            transcript = result.transcriptSoFar,
+                            isExecutingTurn = false,
+                            turnCount = turnCount,
+                            gccVersion = result.gccVersion
+                        ),
+                        errorLines = emptySet(),
+                        warningLines = emptySet()
+                    )
+                }
             }
 
-            val warnings = when (result) {
-                is CompilerResult.CompileError -> result.diagnostics
-                    .filter { it.severity == com.example.data.DiagnosticSeverity.WARNING }
-                    .map { it.line }
-                    .toSet()
-                is CompilerResult.Success -> result.compileWarnings
-                    .map { it.line }
-                    .toSet()
-                else -> emptySet()
-            }
-
-            _uiState.update {
-                it.copy(
-                    executionState = ExecutionUiState.Completed(
-                        result = result,
-                        usedStdin = stdin
-                    ),
-                    errorLines = errors,
-                    warningLines = warnings
-                )
+            else -> {
+                val errors = when (result) {
+                    is CompilerResult.CompileError -> result.diagnostics
+                        .filter { it.severity == com.example.data.DiagnosticSeverity.ERROR }
+                        .map { it.line }
+                        .toSet()
+                    else -> emptySet()
+                }
+                val warnings = when (result) {
+                    is CompilerResult.CompileError -> result.diagnostics
+                        .filter { it.severity == com.example.data.DiagnosticSeverity.WARNING }
+                        .map { it.line }
+                        .toSet()
+                    is CompilerResult.Success -> result.compileWarnings
+                        .map { it.line }
+                        .toSet()
+                    else -> emptySet()
+                }
+                _uiState.update {
+                    it.copy(
+                        executionState = ExecutionUiState.Completed(
+                            result = result,
+                            usedStdin = usedStdin,
+                            wasInteractiveSession = wasInteractive
+                        ),
+                        errorLines = errors,
+                        warningLines = warnings
+                    )
+                }
             }
         }
+    }
+
+    private fun resetInteractiveSession() {
+        activeSessionSeed = null
+        activeSessionTurns.clear()
     }
 
     fun jumpToLine(lineNumber: Int) {

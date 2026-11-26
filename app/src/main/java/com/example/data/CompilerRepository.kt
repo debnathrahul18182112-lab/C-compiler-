@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.editor.CInteractiveShim
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -21,6 +22,12 @@ data class CompilerDiagnostic(
 )
 
 sealed interface CompilerResult {
+    data class WaitingForInput(
+        val transcriptSoFar: String,
+        val executionTimeMs: Long,
+        val gccVersion: String
+    ) : CompilerResult
+
     data class Success(
         val stdout: String,
         val stderr: String,
@@ -68,7 +75,9 @@ class CompilerRepository(
     suspend fun compileAndRun(
         code: String,
         stdin: String,
-        @Suppress("UNUSED_PARAMETER") fileName: String
+        @Suppress("UNUSED_PARAMETER") fileName: String,
+        interactiveSessionSeed: Long? = null,
+        submittedTurns: List<String> = emptyList()
     ): CompilerResult = withContext(Dispatchers.IO) {
         if (code.isBlank()) {
             return@withContext CompilerResult.ValidationError(
@@ -77,21 +86,70 @@ class CompilerRepository(
         }
 
         val startTimeNs = System.nanoTime()
+        val effectiveCode = CInteractiveShim.wrapCode(
+            code = code,
+            interactiveSessionSeed = interactiveSessionSeed
+        )
 
+        val rawResult = executeAcrossEngines(effectiveCode, stdin, startTimeNs)
+
+        // If the compatibility shim ever conflicted with an exotic user declaration inside <cstudio_shim>,
+        // retry transparently with the untouched raw user code so valid programs never break.
+        if (rawResult is CompilerResult.CompileError &&
+            rawResult.rawStderr.contains("<cstudio_shim>")
+        ) {
+            return@withContext executeAcrossEngines(code, stdin, startTimeNs)
+        }
+
+        // Parse interactive wait sentinel & inline typed echoes
+        if (interactiveSessionSeed != null) {
+            when (rawResult) {
+                is CompilerResult.Success -> {
+                    val parsed = CInteractiveShim.parseInteractiveOutput(
+                        rawStdout = rawResult.stdout,
+                        submittedTurns = submittedTurns
+                    )
+                    if (parsed.isWaitingForInput) {
+                        return@withContext CompilerResult.WaitingForInput(
+                            transcriptSoFar = parsed.displayTranscript,
+                            executionTimeMs = rawResult.executionTimeMs,
+                            gccVersion = rawResult.gccVersion
+                        )
+                    }
+                    return@withContext rawResult.copy(stdout = parsed.displayTranscript)
+                }
+                is CompilerResult.RuntimeError -> {
+                    val parsed = CInteractiveShim.parseInteractiveOutput(
+                        rawStdout = rawResult.stdout,
+                        submittedTurns = submittedTurns
+                    )
+                    return@withContext rawResult.copy(stdout = parsed.displayTranscript)
+                }
+                else -> return@withContext rawResult
+            }
+        }
+
+        rawResult
+    }
+
+    private suspend fun executeAcrossEngines(
+        code: String,
+        stdin: String,
+        startTimeNs: Long
+    ): CompilerResult {
         // Primary Engine: Wandbox Public GCC C API (free, keyless)
         val wandboxResult = runViaWandbox(code, stdin, startTimeNs)
         if (wandboxResult != null && wandboxResult !is CompilerResult.NetworkError) {
-            return@withContext wandboxResult
+            return wandboxResult
         }
 
         // Automatic Failover Engine: Godbolt Compiler Explorer GCC C API (free, keyless)
         val godboltResult = runViaGodbolt(code, stdin, startTimeNs)
         if (godboltResult != null && godboltResult !is CompilerResult.NetworkError) {
-            return@withContext godboltResult
+            return godboltResult
         }
 
-        // If both failed due to network/timeout, surface the clearest diagnostic
-        godboltResult ?: wandboxResult ?: CompilerResult.NetworkError(
+        return godboltResult ?: wandboxResult ?: CompilerResult.NetworkError(
             title = "Compiler Service Unreachable",
             message = "Could not reach the online GCC compiler servers. Check your internet connection and try again."
         )
@@ -109,25 +167,24 @@ class CompilerRepository(
                     code = code,
                     compiler = compilerId,
                     options = "",
+                    compilerOptionRaw = "-std=gnu17\n-lm\n-fcommon",
                     stdin = stdin
                 )
             )
 
-            // If cached compiler ID changed on Wandbox, discover latest C GCC compiler from list.json
             if (!response.isSuccessful && response.code() == 400) {
-                val discovered = discoverWandboxCCompiler()
-                if (discovered != null && discovered != compilerId) {
-                    compilerId = discovered
-                    cachedWandboxCompiler = discovered
-                    response = wandboxApi.compile(
-                        WandboxCompileRequest(
-                            code = code,
-                            compiler = compilerId,
-                            options = "",
-                            stdin = stdin
-                        )
+                val discovered = discoverWandboxCCompiler() ?: compilerId
+                cachedWandboxCompiler = discovered
+                compilerId = discovered
+                response = wandboxApi.compile(
+                    WandboxCompileRequest(
+                        code = code,
+                        compiler = compilerId,
+                        options = "",
+                        compilerOptionRaw = "-lm",
+                        stdin = stdin
                     )
-                }
+                )
             }
 
             if (!response.isSuccessful) {
@@ -183,7 +240,7 @@ class CompilerRepository(
         } catch (_: SocketTimeoutException) {
             CompilerResult.NetworkError(
                 title = "Execution Timed Out",
-                message = "The compiler or program took too long to respond. Check for infinite loops or missing stdin values for scanf().",
+                message = "The compiler or program took too long to respond. Check for infinite loops or missing stdin values.",
                 isTimeout = true
             )
         } catch (_: UnknownHostException) {
@@ -232,7 +289,7 @@ class CompilerRepository(
                         source = code,
                         lang = "c",
                         options = GodboltOptions(
-                            userArguments = "-Wall",
+                            userArguments = "-std=gnu17 -lm -fcommon",
                             executeParameters = GodboltExecuteParameters(
                                 args = emptyList(),
                                 stdin = stdin
@@ -307,7 +364,7 @@ class CompilerRepository(
             } catch (_: SocketTimeoutException) {
                 return CompilerResult.NetworkError(
                     title = "Execution Timed Out",
-                    message = "The compiler or program took too long to respond. Check for infinite loops or missing stdin values for scanf().",
+                    message = "The compiler or program took too long to respond. Check for infinite loops or missing stdin values.",
                     isTimeout = true
                 )
             } catch (_: UnknownHostException) {
@@ -343,7 +400,7 @@ class CompilerRepository(
         private val ANSI_REGEX = Regex("""\u001B\[[0-9;]*[a-zA-Z]""")
 
         private val GCC_DIAGNOSTIC_REGEX = Regex(
-            pattern = """^[^:\n]+:(\d+):(?:(\d+):)?\s*(fatal error|error|warning|note):\s*(.+)$""",
+            pattern = """^([^:\n]+):(\d+):(?:(\d+):)?\s*(fatal error|error|warning|note):\s*(.+)$""",
             options = setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE)
         )
 
@@ -353,15 +410,17 @@ class CompilerRepository(
             val clean = stripAnsi(stderr)
             if (clean.isBlank()) return emptyList()
             return GCC_DIAGNOSTIC_REGEX.findAll(clean).mapNotNull { match ->
-                val line = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
-                val col = match.groupValues[2].toIntOrNull()
-                val levelRaw = match.groupValues[3].lowercase()
+                val file = match.groupValues[1]
+                if (file.contains("<cstudio_shim>")) return@mapNotNull null
+                val line = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+                val col = match.groupValues[3].toIntOrNull()
+                val levelRaw = match.groupValues[4].lowercase()
                 val severity = when {
                     levelRaw.contains("error") -> DiagnosticSeverity.ERROR
                     levelRaw.contains("warning") -> DiagnosticSeverity.WARNING
                     else -> DiagnosticSeverity.NOTE
                 }
-                val message = match.groupValues[4].trim()
+                val message = match.groupValues[5].trim()
                 CompilerDiagnostic(
                     line = line,
                     column = col,
