@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -44,9 +47,24 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Upload C-Studio APK
+      - name: Prepare C-Studio.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk C-Studio.apk
+
+      - name: Upload C-Studio APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: C-Studio-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: C-Studio.apk
           if-no-files-found: error
+
+      - name: Publish Direct Download Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest C-Studio.apk --clobber
+          else
+            gh release create latest C-Studio.apk \
+              --title "C-Studio v1.0 (by Rahul Debnath)" \
+              --notes "Tap C-Studio.apk below to download and install directly on Android."
+          fi
