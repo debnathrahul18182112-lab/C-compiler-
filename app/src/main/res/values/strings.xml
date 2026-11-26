@@ -1,0 +1,79 @@
+<resources>
+    <string name="app_name">C-Studio</string>
+    <string name="app_tagline">C Programming IDE &amp; Compiler</string>
+    <string name="developed_by_credit">Developed by Rahul Debnath</string>
+    <string name="developer_name">Rahul Debnath</string>
+    <string name="developer_role">Android &amp; C Systems Developer</string>
+    <string name="version_label">Version 1.0 • GCC Real-Time Engine</string>
+
+    <!-- Navigation & Top Bar -->
+    <string name="cd_open_drawer">Open navigation drawer</string>
+    <string name="cd_run_code">Compile and run C code</string>
+    <string name="cd_undo">Undo edit</string>
+    <string name="cd_redo">Redo edit</string>
+    <string name="cd_more_options">More options</string>
+    <string name="cd_font_decrease">Decrease editor font size</string>
+    <string name="cd_font_increase">Increase editor font size</string>
+    <string name="cd_copy_code">Copy C source code</string>
+    <string name="cd_clear_code">Clear editor</string>
+    <string name="cd_export_file">Save or export .c file</string>
+    <string name="cd_app_logo">C-Studio logo</string>
+    <string name="cd_drawer_banner">C-Studio studio banner</string>
+
+    <!-- Tabs -->
+    <string name="tab_editor">Code</string>
+    <string name="tab_stdin">Input (stdin)</string>
+    <string name="tab_output">Output</string>
+
+    <!-- Actions -->
+    <string name="action_run">Run</string>
+    <string name="action_running">Running…</string>
+    <string name="action_templates">C Templates</string>
+    <string name="action_save_export">Save / Export .c File</string>
+    <string name="action_open_file">Open .c File</string>
+    <string name="action_copy_code">Copy Code</string>
+    <string name="action_clear_editor">Clear Code</string>
+    <string name="action_about_developer">About Developer</string>
+    <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_copy_output">Copy Output</string>
+
+    <!-- Drawer Sections -->
+    <string name="drawer_section_templates">ASSIGNMENT TEMPLATES</string>
+    <string name="drawer_section_actions">FILE &amp; TOOLS</string>
+    <string name="drawer_section_info">ABOUT</string>
+
+    <!-- Stdin -->
+    <string name="stdin_header_title">Standard Input (stdin)</string>
+    <string name="stdin_header_subtitle">Enter values read by scanf(), fgets(), or getchar() before tapping Run.</string>
+    <string name="stdin_placeholder">Example:\n5\n10 20 30 40 50</string>
+    <string name="stdin_clear">Clear Input</string>
+
+    <!-- Output Console -->
+    <string name="output_idle_title">Ready to Compile</string>
+    <string name="output_idle_subtitle">Tap Run to compile and execute your C program with GCC in real time.</string>
+    <string name="output_running_title">Compiling &amp; Executing…</string>
+    <string name="output_running_subtitle">Sending code to GCC compiler engine</string>
+    <string name="output_empty_stdout">(Program finished with no output)</string>
+    <string name="output_diagnostics_title">Compiler Messages</string>
+    <string name="output_tap_to_jump">Tap any error to jump to that line</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_clear_title">Clear Editor?</string>
+    <string name="dialog_clear_message">This will remove all code currently in the editor. You can tap Undo afterward to restore it.</string>
+    <string name="dialog_about_bio">C-Studio is a fast, clean native Android C IDE crafted for college assignments, lab practicals, and coding practice. Write syntax-highlighted C code, test scanf() inputs, compile in real time with GCC, and export .c files straight to your phone.</string>
+
+    <!-- Feedback Messages -->
+    <string name="msg_code_copied">Code copied to clipboard</string>
+    <string name="msg_output_copied">Output copied to clipboard</string>
+    <string name="msg_editor_cleared">Editor cleared</string>
+    <string name="msg_file_saved">Saved to %1$s</string>
+    <string name="msg_file_save_failed">Could not save file: %1$s</string>
+    <string name="msg_file_opened">Loaded %1$s</string>
+    <string name="msg_file_open_failed">Could not open file: %1$s</string>
+    <string name="msg_template_loaded">Loaded template: %1$s</string>
+    <string name="msg_empty_code_error">Editor is empty. Write some C code or pick a template from the menu before running.</string>
+    <string name="msg_network_error">No internet connection or compiler server unreachable. Check your network and try again.</string>
+    <string name="msg_timeout_error">Execution timed out. Check for infinite loops or missing stdin values for scanf().</string>
+</resources>

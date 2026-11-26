@@ -1,0 +1,6 @@
+{
+  "name": "C-Studio",
+  "description": "Native Android C Programming IDE and real-time GCC compiler for college assignments, developed by Rahul Debnath.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
