@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.CCodeTemplate
 import com.example.data.CodeTemplates
@@ -123,7 +124,7 @@ fun AboutDeveloperDialog(
                                 color = TextPrimary
                             )
                             Text(
-                                text = stringResource(R.string.version_label),
+                                text = stringResource(R.string.version_label_format, BuildConfig.VERSION_NAME),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
