@@ -85,6 +85,9 @@
     <string name="cd_error_line_badge">Tap to explain and fix error on line %1$d</string>
     <string name="ai_fixer_title">AI Error Fixer</string>
     <string name="ai_fixer_subtitle">Powered by Gemini AI</string>
+    <string name="ai_fixer_subtitle_offline">Instant Offline C Fixer</string>
+    <string name="ai_fixer_offline_badge">Instant Offline Fix</string>
+    <string name="action_ask_gemini_ai">Ask Gemini AI →</string>
     <string name="ai_fixer_loading_title">Analyzing GCC error…</string>
     <string name="ai_fixer_loading_subtitle">Checking syntax, types, and line numbers</string>
     <string name="ai_fixer_error_title">AI Analysis Failed</string>

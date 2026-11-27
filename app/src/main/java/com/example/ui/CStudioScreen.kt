@@ -686,8 +686,19 @@ fun CStudioScreen(
                 selectedLanguage = uiState.aiExplanationLanguage,
                 onSelectLanguage = viewModel::selectAiExplanationLanguage,
                 onApplyFix = viewModel::applyAiFix,
+                onAskGeminiInstead = {
+                    viewModel.requestAiErrorFix(
+                        focusLine = uiState.aiFixFocusLine,
+                        forceCloudAi = true
+                    )
+                },
                 onJumpToLine = viewModel::jumpToLine,
-                onRetry = { viewModel.requestAiErrorFix(uiState.aiFixFocusLine) },
+                onRetry = {
+                    viewModel.requestAiErrorFix(
+                        focusLine = uiState.aiFixFocusLine,
+                        forceCloudAi = true
+                    )
+                },
                 onDismiss = viewModel::dismissAiFixSheet
             )
         }

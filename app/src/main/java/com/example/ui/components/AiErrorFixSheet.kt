@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Error
@@ -80,6 +81,7 @@ fun AiErrorFixSheet(
     selectedLanguage: AiExplanationLanguage,
     onSelectLanguage: (AiExplanationLanguage) -> Unit,
     onApplyFix: (AiErrorFixResult) -> Unit,
+    onAskGeminiInstead: () -> Unit,
     onJumpToLine: (Int) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit
@@ -133,10 +135,19 @@ fun AiErrorFixSheet(
                             ),
                             color = TextPrimary
                         )
+                        val subtitleRes = when {
+                            fixState is AiFixUiState.Success && fixState.fix.isOfflineFix ->
+                                R.string.ai_fixer_subtitle_offline
+                            else -> R.string.ai_fixer_subtitle
+                        }
                         Text(
-                            text = stringResource(R.string.ai_fixer_subtitle),
+                            text = stringResource(subtitleRes),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = if (fixState is AiFixUiState.Success && fixState.fix.isOfflineFix) {
+                                TealAccent
+                            } else {
+                                TextSecondary
+                            }
                         )
                     }
                 }
@@ -439,6 +450,51 @@ fun AiErrorFixSheet(
                                         color = Color(0xFFBBF7D0)
                                     ),
                                     modifier = Modifier.testTag("ai_fix_code_preview")
+                                )
+                            }
+                        }
+                    }
+
+                    // Source Indicator Badge (Instant Offline vs Gemini AI)
+                    if (fix.isOfflineFix) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = TealAccent.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, TealAccent.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bolt,
+                                        contentDescription = null,
+                                        tint = TealAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.ai_fixer_offline_badge),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = TealAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.action_ask_gemini_ai),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = ElectricCyan,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable(onClick = onAskGeminiInstead)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .testTag("ask_gemini_instead_button")
                                 )
                             }
                         }

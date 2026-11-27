@@ -19,6 +19,7 @@ import com.example.data.EditorPreferences
 import com.example.editor.AutocompleteSuggestion
 import com.example.editor.CAutocompleteEngine
 import com.example.editor.CEditorHelper
+import com.example.editor.OfflineCFixer
 import com.example.editor.QuickSymbolItem
 import com.example.editor.SuggestionKind
 import kotlinx.coroutines.CancellationException
@@ -656,19 +657,46 @@ class IdeViewModel(
     }
 
     /**
-     * Triggers Gemini AI Error Fixer for the current GCC compiler errors (optionally focused on a tapped line).
+     * Explains & fixes the current GCC compiler error.
+     * - For common C syntax errors (missing ';', missing #include, typos, stray tokens like 'h',
+     *   unclosed quotes/parens/braces), runs OfflineCFixer instantly (< 10ms, works offline!).
+     * - For complex errors or when forceCloudAi = true, calls Gemini AI via Firebase AI Logic.
      */
-    fun requestAiErrorFix(focusLine: Int? = null) {
+    fun requestAiErrorFix(focusLine: Int? = null, forceCloudAi: Boolean = false) {
         val state = _uiState.value
-        val stderr = state.lastCompileErrorStderr
-            ?: ((state.executionState as? ExecutionUiState.Completed)?.result as? CompilerResult.CompileError)?.rawStderr
-            ?: return
+        val compileResult = (state.executionState as? ExecutionUiState.Completed)?.result as? CompilerResult.CompileError
+        val stderr = state.lastCompileErrorStderr ?: compileResult?.rawStderr ?: return
+        val diagnostics = compileResult?.diagnostics
+            ?: state.errorDiagnostics.values.toList()
         val code = state.codeFieldValue.text
         if (code.isBlank()) return
 
         val resolvedFocusLine = focusLine ?: state.errorLines.minOrNull()
+        val language = state.aiExplanationLanguage
         aiFixJob?.cancel()
 
+        // 1. Instant Offline Fix for small/common C errors (0ms latency, works without internet)
+        if (!forceCloudAi) {
+            val offlineFix = OfflineCFixer.tryFix(
+                code = code,
+                gccErrorOutput = stderr,
+                diagnostics = diagnostics,
+                focusLine = resolvedFocusLine,
+                language = language
+            )
+            if (offlineFix != null) {
+                _uiState.update {
+                    it.copy(
+                        showAiFixSheet = true,
+                        aiFixState = AiFixUiState.Success(offlineFix),
+                        aiFixFocusLine = resolvedFocusLine
+                    )
+                }
+                return
+            }
+        }
+
+        // 2. Cloud Gemini AI analysis for complex errors or when explicitly requested
         _uiState.update {
             it.copy(
                 showAiFixSheet = true,
@@ -677,7 +705,6 @@ class IdeViewModel(
             )
         }
 
-        val language = _uiState.value.aiExplanationLanguage
         aiFixJob = viewModelScope.launch {
             try {
                 val result = aiCodeAssistant.explainAndFixError(
@@ -707,9 +734,13 @@ class IdeViewModel(
     }
 
     fun selectAiExplanationLanguage(language: AiExplanationLanguage) {
+        val currentWasCloud = (_uiState.value.aiFixState as? AiFixUiState.Success)?.fix?.isOfflineFix == false
         _uiState.update { it.copy(aiExplanationLanguage = language) }
         if (_uiState.value.showAiFixSheet) {
-            requestAiErrorFix(_uiState.value.aiFixFocusLine)
+            requestAiErrorFix(
+                focusLine = _uiState.value.aiFixFocusLine,
+                forceCloudAi = currentWasCloud
+            )
         }
     }
 

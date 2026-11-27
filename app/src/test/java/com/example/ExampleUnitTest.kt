@@ -141,4 +141,72 @@ class ExampleUnitTest {
         assertTrue(com.example.editor.CAutocompleteEngine.getSuggestions(inString, inString.length).isEmpty())
         assertTrue(com.example.editor.CAutocompleteEngine.getSuggestions(inComment, inComment.length).isEmpty())
     }
+
+    @Test
+    fun `offline fixer removes stray undeclared token like h before closing brace`() {
+        val code = """
+            #include <stdio.h>
+            int main() {
+                printf("Hi\n");
+                return 0;
+                h
+            }
+        """.trimIndent()
+        val stderr = "main.c:5:5: error: 'h' undeclared (first use in this function)\nmain.c:5:6: error: expected ';' before '}' token"
+        val diags = CompilerRepository.parseGccDiagnostics(stderr)
+
+        val fix = com.example.editor.OfflineCFixer.tryFix(
+            code = code,
+            gccErrorOutput = stderr,
+            diagnostics = diags,
+            focusLine = 5,
+            language = com.example.data.AiExplanationLanguage.BENGALI
+        )
+        assertTrue(fix != null)
+        assertTrue(fix!!.isOfflineFix)
+        assertEquals(5, fix.lineNumber)
+        assertEquals(false, fix.fixedCode.lines().any { it.trim() == "h" })
+        assertTrue(fix.explanation.contains("লাইন 5"))
+    }
+
+    @Test
+    fun `offline fixer adds missing semicolon on previous line when gcc points to return`() {
+        val code = """
+            #include <stdio.h>
+            int main() {
+                printf("Hello")
+                return 0;
+            }
+        """.trimIndent()
+        val stderr = "main.c:4:5: error: expected ';' before 'return'"
+        val diags = CompilerRepository.parseGccDiagnostics(stderr)
+
+        val fix = com.example.editor.OfflineCFixer.tryFix(
+            code = code,
+            gccErrorOutput = stderr,
+            diagnostics = diags,
+            focusLine = 4,
+            language = com.example.data.AiExplanationLanguage.ENGLISH
+        )
+        assertTrue(fix != null)
+        assertEquals(3, fix!!.lineNumber)
+        assertTrue(fix.fixedCode.contains("printf(\"Hello\");"))
+    }
+
+    @Test
+    fun `offline fixer adds missing stdio header for implicit printf`() {
+        val code = "int main() {\n    printf(\"Hi\");\n    return 0;\n}"
+        val stderr = "main.c:2:5: error: implicit declaration of function 'printf'"
+        val diags = CompilerRepository.parseGccDiagnostics(stderr)
+
+        val fix = com.example.editor.OfflineCFixer.tryFix(
+            code = code,
+            gccErrorOutput = stderr,
+            diagnostics = diags,
+            focusLine = 2,
+            language = com.example.data.AiExplanationLanguage.ENGLISH
+        )
+        assertTrue(fix != null)
+        assertTrue(fix!!.fixedCode.startsWith("#include <stdio.h>"))
+    }
 }

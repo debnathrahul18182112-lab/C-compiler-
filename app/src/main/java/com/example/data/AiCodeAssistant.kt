@@ -26,7 +26,8 @@ data class AiErrorFixResult(
     val lineNumber: Int,
     val explanation: String,
     val fixedLine: String,
-    val fixedCode: String
+    val fixedCode: String,
+    val isOfflineFix: Boolean = false
 )
 
 sealed interface AiFixUiState {
@@ -38,9 +39,7 @@ sealed interface AiFixUiState {
 
 /**
  * Gemini AI assistant powered by Firebase AI Logic (App Check attested — no API key required).
- * Provides:
- *  1) Fast context-aware next-line C completions (gemini-3.5-flash-lite)
- *  2) Structured JSON GCC error explanations & 1-tap code fixes (gemini-3.8-flash)
+ * Uses ultra-fast gemini-3.5-flash-lite with a 30s timeout for quick mobile IDE responses.
  */
 class AiCodeAssistant {
 
@@ -85,7 +84,7 @@ class AiCodeAssistant {
 
     private val errorFixerModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
+            modelName = "gemini-3.5-flash-lite",
             generationConfig = generationConfig {
                 temperature = 0.15f
                 responseMimeType = "application/json"
@@ -100,20 +99,15 @@ class AiCodeAssistant {
     suspend fun suggestNextLine(code: String, cursorOffset: Int): Result<AiNextLineSuggestion?> {
         if (code.trim().length < 10) return Result.success(null)
         val safeCursor = cursorOffset.coerceIn(0, code.length)
-        val beforeCursor = code.substring(0, safeCursor).takeLast(1600)
-        val afterCursor = code.substring(safeCursor).take(600)
+        val beforeCursor = code.substring(0, safeCursor).takeLast(1400)
+        val afterCursor = code.substring(safeCursor).take(500)
 
         val prompt = """
-            You are an expert C11 IDE autocomplete engine.
-            Given the user's C source code split at <CURSOR>, predict the most helpful next single line of C code the programmer is likely to write next.
-            Rules:
-            - Output ONLY valid C code in `completion` (1 line, no markdown backticks, no comments unless needed).
-            - Keep `description` very short (3-6 words).
-            - If the code is already complete at the cursor, return an empty string for `completion`.
-
-            Code before cursor:
+            C11 IDE autocomplete. Predict the single best next line of C code at <CURSOR>.
+            Return raw C code only in `completion` (no markdown fences). Short 3-5 word `description`.
+            Before:
             $beforeCursor<CURSOR>
-            Code after cursor:
+            After:
             $afterCursor
         """.trimIndent()
 
@@ -160,31 +154,25 @@ class AiCodeAssistant {
             .joinToString("\n")
 
         val focusHint = if (focusLine != null && focusLine > 0) {
-            "Focus especially on line $focusLine while ensuring the entire program compiles cleanly."
+            "Focus on line $focusLine and fix all GCC errors."
         } else {
-            "Identify the primary line causing the compilation error and fix all compiler errors."
+            "Identify the primary error line and fix all GCC errors."
         }
 
         val prompt = """
-            You are a helpful C programming tutor and GCC compiler debugger.
-            Analyze the user's C source code (with 1-based line numbers) and the GCC compiler error output.
-            $focusHint
+            C programming debugger. $focusHint
+            Write `explanation` in 2 short sentences in ${language.promptInstruction}.
+            Return raw C code (no line numbers, no markdown fences) in `fixedLine` and `fixedCode`.
 
-            Requirements:
-            1. `lineNumber`: exact 1-based integer line number where the primary error occurred.
-            2. `explanation`: 2 to 3 concise sentences written in ${language.promptInstruction} explaining clearly what went wrong and what was fixed.
-            3. `fixedLine`: the exact corrected C line (or lines) replacing the buggy part, without line numbers or markdown fences.
-            4. `fixedCode`: the complete, ready-to-compile C source file (preserving the user's logic and formatting, NO line numbers, NO markdown backticks).
-
-            User's C Code:
+            Code:
             $numberedCode
 
-            GCC Compiler Error Output:
-            $gccErrorOutput
+            GCC Error:
+            ${gccErrorOutput.take(1500)}
         """.trimIndent()
 
         return try {
-            val response = withTimeout(60_000L) {
+            val response = withTimeout(30_000L) {
                 errorFixerModel.generateContent(prompt)
             }
             val rawJson = response.text
@@ -204,14 +192,15 @@ class AiCodeAssistant {
                         lineNumber = parsedLine,
                         explanation = explanation,
                         fixedLine = fixedLine.ifBlank { fixedCode.lines().getOrNull(parsedLine - 1).orEmpty() },
-                        fixedCode = fixedCode
+                        fixedCode = fixedCode,
+                        isOfflineFix = false
                     )
                 )
             }
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "AI error fix timed out", e)
             Result.failure(
-                IllegalStateException("AI analysis timed out after 60 seconds. Check your internet and try again.")
+                IllegalStateException("Gemini AI timed out after 30 seconds. Check your internet and try again.")
             )
         } catch (e: CancellationException) {
             throw e
