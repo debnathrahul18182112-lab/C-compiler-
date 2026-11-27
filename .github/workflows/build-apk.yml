@@ -10,7 +10,18 @@ permissions:
 
 jobs:
   build-apk:
+    name: Build ${{ matrix.version }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - friend: SHIRSENDU
+            version: v-2.0.0.1-SHIRSENDU
+            subtitle: by SHIRSENDU
+          - friend: SHUVADIP
+            version: v-2.0.0.1-SHUVADIP
+            subtitle: by SHUVADIP
 
     steps:
       - name: Checkout repository
@@ -65,43 +76,31 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Build SHIRSENDU Release APK
+      - name: Build ${{ matrix.friend }} Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: android
           KEY_PASSWORD: android
         run: |
-          gradle :app:assembleRelease -PoverrideVersionName="v-2.0.0.1-SHIRSENDU" -PoverrideHeaderSubtitle="by SHIRSENDU" --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk "C-Studio-v-2.0.0.1-SHIRSENDU.apk"
+          gradle :app:assembleRelease \
+            -PoverrideVersionName="${{ matrix.version }}" \
+            -PoverrideHeaderSubtitle="${{ matrix.subtitle }}" \
+            --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "C-Studio-${{ matrix.version }}.apk"
+          ls -lh "C-Studio-${{ matrix.version }}.apk"
 
-      - name: Build SHUVADIP Release APK
-        env:
-          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: android
-          KEY_PASSWORD: android
-        run: |
-          gradle :app:assembleRelease -PoverrideVersionName="v-2.0.0.1-SHUVADIP" -PoverrideHeaderSubtitle="by SHUVADIP" --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk "C-Studio-v-2.0.0.1-SHUVADIP.apk"
-
-      - name: Upload C-Studio Friend Edition APKs
+      - name: Upload ${{ matrix.friend }} APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: C-Studio-v-2.0.0.1-Friend-Editions-APKs
-          path: |
-            C-Studio-v-2.0.0.1-SHIRSENDU.apk
-            C-Studio-v-2.0.0.1-SHUVADIP.apk
+          name: C-Studio-${{ matrix.version }}-APK
+          path: C-Studio-${{ matrix.version }}.apk
           if-no-files-found: error
 
-      - name: Publish Separate Friend Edition APKs Release
+      - name: Publish ${{ matrix.friend }} Direct Download Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v-2.0.0.1-friends-b${{ github.run_number }}"
-          gh release create "$TAG" \
-            "C-Studio-v-2.0.0.1-SHIRSENDU.apk" \
-            "C-Studio-v-2.0.0.1-SHUVADIP.apk" \
-            --title "C-Studio v-2.0.0.1 — SHIRSENDU & SHUVADIP Editions (Build #${{ github.run_number }})" \
-            --notes "Two separate personalized C-Studio APKs (Developed by Rahul Debnath):
-          - C-Studio-v-2.0.0.1-SHIRSENDU.apk (Version: v-2.0.0.1-SHIRSENDU)
-          - C-Studio-v-2.0.0.1-SHUVADIP.apk (Version: v-2.0.0.1-SHUVADIP)" \
-            --latest
+          TAG="${{ matrix.version }}-b${{ github.run_number }}"
+          gh release create "$TAG" "C-Studio-${{ matrix.version }}.apk" \
+            --title "C-Studio ${{ matrix.version }} (Build #${{ github.run_number }})" \
+            --notes "Personalized C-Studio APK for ${{ matrix.friend }} (Developed by Rahul Debnath). Download C-Studio-${{ matrix.version }}.apk below."
