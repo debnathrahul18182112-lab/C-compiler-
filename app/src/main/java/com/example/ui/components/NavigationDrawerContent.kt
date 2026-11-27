@@ -322,10 +322,15 @@ fun NavigationDrawerContent(
                     ),
                     color = TextSecondary
                 )
+                val displayVersion = if (BuildConfig.VERSION_NAME.startsWith("v", ignoreCase = true)) {
+                    BuildConfig.VERSION_NAME
+                } else {
+                    "v${BuildConfig.VERSION_NAME}"
+                }
                 Text(
-                    text = "v${BuildConfig.VERSION_NAME}",
+                    text = displayVersion,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
+                    color = ElectricCyan
                 )
             }
         }

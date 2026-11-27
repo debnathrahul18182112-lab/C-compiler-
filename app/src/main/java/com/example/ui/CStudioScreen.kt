@@ -88,6 +88,7 @@ import com.example.R
 import com.example.data.CompilerResult
 import com.example.editor.CEditorHelper
 import com.example.ui.components.AboutDeveloperDialog
+import com.example.ui.components.AiErrorFixSheet
 import com.example.ui.components.ClearEditorConfirmDialog
 import com.example.ui.components.CodeEditorPane
 import com.example.ui.components.NavigationDrawerContent
@@ -451,7 +452,13 @@ fun CStudioScreen(
                                     fontSizeSp = uiState.fontSizeSp,
                                     errorLines = uiState.errorLines,
                                     warningLines = uiState.warningLines,
+                                    errorDiagnostics = uiState.errorDiagnostics,
+                                    autocompleteSuggestions = uiState.autocompleteSuggestions,
+                                    isAiCompleting = uiState.isAiCompleting,
                                     onCodeChange = viewModel::onCodeChange,
+                                    onSelectSuggestion = viewModel::applyAutocompleteSuggestion,
+                                    onDismissAutocomplete = viewModel::dismissAutocomplete,
+                                    onExplainAndFixError = viewModel::requestAiErrorFix,
                                     onDecreaseFontSize = viewModel::decreaseFontSize,
                                     onIncreaseFontSize = viewModel::increaseFontSize,
                                     modifier = Modifier.weight(1f)
@@ -504,6 +511,7 @@ fun CStudioScreen(
                                         codeUsesInput = codeUsesInput,
                                         fontSizeSp = uiState.fontSizeSp,
                                         onJumpToLine = viewModel::jumpToLine,
+                                        onExplainAndFixWithAi = viewModel::requestAiErrorFix,
                                         onCopyOutput = copyOutputToClipboard,
                                         onSubmitTerminalInput = viewModel::submitTerminalInput,
                                         onRestartProgram = viewModel::runCode
@@ -607,7 +615,13 @@ fun CStudioScreen(
                                             fontSizeSp = uiState.fontSizeSp,
                                             errorLines = uiState.errorLines,
                                             warningLines = uiState.warningLines,
+                                            errorDiagnostics = uiState.errorDiagnostics,
+                                            autocompleteSuggestions = uiState.autocompleteSuggestions,
+                                            isAiCompleting = uiState.isAiCompleting,
                                             onCodeChange = viewModel::onCodeChange,
+                                            onSelectSuggestion = viewModel::applyAutocompleteSuggestion,
+                                            onDismissAutocomplete = viewModel::dismissAutocomplete,
+                                            onExplainAndFixError = viewModel::requestAiErrorFix,
                                             onDecreaseFontSize = viewModel::decreaseFontSize,
                                             onIncreaseFontSize = viewModel::increaseFontSize
                                         )
@@ -628,6 +642,7 @@ fun CStudioScreen(
                                             codeUsesInput = codeUsesInput,
                                             fontSizeSp = uiState.fontSizeSp,
                                             onJumpToLine = viewModel::jumpToLine,
+                                            onExplainAndFixWithAi = viewModel::requestAiErrorFix,
                                             onCopyOutput = copyOutputToClipboard,
                                             onSubmitTerminalInput = viewModel::submitTerminalInput,
                                             onRestartProgram = viewModel::runCode
@@ -662,6 +677,18 @@ fun CStudioScreen(
             TemplatesBottomSheet(
                 onSelectTemplate = viewModel::loadTemplate,
                 onDismiss = viewModel::dismissTemplatesSheet
+            )
+        }
+
+        if (uiState.showAiFixSheet) {
+            AiErrorFixSheet(
+                fixState = uiState.aiFixState,
+                selectedLanguage = uiState.aiExplanationLanguage,
+                onSelectLanguage = viewModel::selectAiExplanationLanguage,
+                onApplyFix = viewModel::applyAiFix,
+                onJumpToLine = viewModel::jumpToLine,
+                onRetry = { viewModel.requestAiErrorFix(uiState.aiFixFocusLine) },
+                onDismiss = viewModel::dismissAiFixSheet
             )
         }
 

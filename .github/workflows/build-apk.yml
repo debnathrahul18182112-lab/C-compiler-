@@ -50,24 +50,29 @@ jobs:
       - name: Prepare versioned APK
         id: version
         run: |
-          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
-          echo "name=$VER" >> "$GITHUB_OUTPUT"
-          cp app/build/outputs/apk/debug/app-debug.apk "C-Studio-v${VER}.apk"
+          RAW_VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          if [[ "$RAW_VER" == v* || "$RAW_VER" == V* ]]; then
+            VER_TAG="$RAW_VER"
+          else
+            VER_TAG="v${RAW_VER}"
+          fi
+          echo "name=$VER_TAG" >> "$GITHUB_OUTPUT"
+          cp app/build/outputs/apk/debug/app-debug.apk "C-Studio-${VER_TAG}.apk"
 
       - name: Upload C-Studio APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: C-Studio-v${{ steps.version.outputs.name }}-APK
-          path: C-Studio-v${{ steps.version.outputs.name }}.apk
+          name: C-Studio-${{ steps.version.outputs.name }}-APK
+          path: C-Studio-${{ steps.version.outputs.name }}.apk
           if-no-files-found: error
 
       - name: Publish Versioned Direct Download Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VER="${{ steps.version.outputs.name }}"
-          TAG="v${VER}-b${{ github.run_number }}"
-          gh release create "$TAG" "C-Studio-v${VER}.apk" \
-            --title "C-Studio v${VER} (Build #${{ github.run_number }})" \
-            --notes "C-Studio v${VER} (Developed by Rahul Debnath). Uninstall older version first, then install C-Studio-v${VER}.apk." \
+          VER_TAG="${{ steps.version.outputs.name }}"
+          TAG="${VER_TAG}-b${{ github.run_number }}"
+          gh release create "$TAG" "C-Studio-${VER_TAG}.apk" \
+            --title "C-Studio ${VER_TAG} (Build #${{ github.run_number }})" \
+            --notes "C-Studio ${VER_TAG} (Developed by Rahul Debnath). Uninstall older version first, then install C-Studio-${VER_TAG}.apk." \
             --latest

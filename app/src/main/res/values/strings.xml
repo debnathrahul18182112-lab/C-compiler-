@@ -76,4 +76,21 @@
     <string name="msg_empty_code_error">Editor is empty. Write some C code or pick a template from the menu before running.</string>
     <string name="msg_network_error">No internet connection or compiler server unreachable. Check your network and try again.</string>
     <string name="msg_timeout_error">Execution timed out. Check for infinite loops or missing stdin values for scanf().</string>
+
+    <!-- Smart Autocomplete & AI Error Fixer (v-1.4.1-special-edition) -->
+    <string name="action_explain_fix_ai">Explain &amp; Fix with AI</string>
+    <string name="action_apply_fix">Apply Fix</string>
+    <string name="action_retry">Try Again</string>
+    <string name="cd_dismiss_autocomplete">Dismiss autocomplete suggestions</string>
+    <string name="cd_error_line_badge">Tap to explain and fix error on line %1$d</string>
+    <string name="ai_fixer_title">AI Error Fixer</string>
+    <string name="ai_fixer_subtitle">Powered by Gemini AI</string>
+    <string name="ai_fixer_loading_title">Analyzing GCC error…</string>
+    <string name="ai_fixer_loading_subtitle">Checking syntax, types, and line numbers</string>
+    <string name="ai_fixer_error_title">AI Analysis Failed</string>
+    <string name="ai_fixer_line_banner">Line %1$d has an error</string>
+    <string name="ai_fixer_explanation_label">WHAT WENT WRONG</string>
+    <string name="ai_fixer_suggested_code_label">SUGGESTED FIX</string>
+    <string name="ai_fixer_undo_hint">Your previous code is saved in Undo history.</string>
+    <string name="msg_ai_fix_applied">Applied AI fix for Line %1$d (tap Undo to revert)</string>
 </resources>

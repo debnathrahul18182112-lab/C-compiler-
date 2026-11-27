@@ -100,4 +100,45 @@ class ExampleUnitTest {
         assertTrue(normalized.contains("int main("))
         assertEquals(false, normalized.contains("<conio.h>"))
     }
+
+    @Test
+    fun `autocomplete suggests printf snippet and places cursor inside quotes`() {
+        val code = "int main() {\n    print"
+        val current = TextFieldValue(code, TextRange(code.length))
+
+        val suggestions = com.example.editor.CAutocompleteEngine.getSuggestions(code, code.length)
+        val printfItem = suggestions.first { it.label == "printf" }
+
+        val applied = com.example.editor.CAutocompleteEngine.applySuggestion(current, printfItem)
+        assertEquals("int main() {\n    printf(\"\");", applied.text)
+        // Cursor should sit right inside the quotes of printf("|");
+        val quoteStart = applied.text.indexOf("\"\"")
+        assertEquals(TextRange(quoteStart + 1), applied.selection)
+    }
+
+    @Test
+    fun `autocomplete extracts declared variables and functions from current C file`() {
+        val code = """
+            #include <stdio.h>
+            #define MAX_SCORE 100
+            int calculateSum(int firstVal, int secondVal) {
+                int totalMarks = firstVal + secondVal;
+                return tot
+        """.trimIndent()
+
+        val suggestions = com.example.editor.CAutocompleteEngine.getSuggestions(code, code.length)
+        assertTrue(suggestions.any { it.label == "totalMarks" })
+
+        val fnQuery = "$code\n    calc"
+        val fnSuggestions = com.example.editor.CAutocompleteEngine.getSuggestions(fnQuery, fnQuery.length)
+        assertTrue(fnSuggestions.any { it.label == "calculateSum" })
+    }
+
+    @Test
+    fun `autocomplete suppresses popup inside string literals and comments`() {
+        val inString = "printf(\"print"
+        val inComment = "// print"
+        assertTrue(com.example.editor.CAutocompleteEngine.getSuggestions(inString, inString.length).isEmpty())
+        assertTrue(com.example.editor.CAutocompleteEngine.getSuggestions(inComment, inComment.length).isEmpty())
+    }
 }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Error
@@ -35,6 +36,8 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,6 +78,7 @@ import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.ErrorCrimsonBg
 import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.ObsidianBase
 import com.example.ui.theme.RunEmerald
 import com.example.ui.theme.RunEmeraldDark
 import com.example.ui.theme.TealAccent
@@ -91,6 +95,7 @@ fun OutputConsolePane(
     codeUsesInput: Boolean,
     fontSizeSp: Float,
     onJumpToLine: (Int) -> Unit,
+    onExplainAndFixWithAi: (Int?) -> Unit,
     onCopyOutput: (String) -> Unit,
     onSubmitTerminalInput: (String) -> Unit,
     onRestartProgram: () -> Unit,
@@ -123,6 +128,7 @@ fun OutputConsolePane(
                     wasInteractiveSession = executionState.wasInteractiveSession,
                     fontSizeSp = fontSizeSp,
                     onJumpToLine = onJumpToLine,
+                    onExplainAndFixWithAi = onExplainAndFixWithAi,
                     onCopyOutput = onCopyOutput
                 )
             }
@@ -536,6 +542,7 @@ private fun CompletedOutputView(
     wasInteractiveSession: Boolean,
     fontSizeSp: Float,
     onJumpToLine: (Int) -> Unit,
+    onExplainAndFixWithAi: (Int?) -> Unit,
     onCopyOutput: (String) -> Unit
 ) {
     val verticalScroll = rememberScrollState()
@@ -599,7 +606,8 @@ private fun CompletedOutputView(
                 if (result.compileWarnings.isNotEmpty()) {
                     DiagnosticsSection(
                         diagnostics = result.compileWarnings,
-                        onJumpToLine = onJumpToLine
+                        onJumpToLine = onJumpToLine,
+                        onExplainAndFixWithAi = null
                     )
                 }
 
@@ -656,10 +664,39 @@ private fun CompletedOutputView(
             }
 
             is CompilerResult.CompileError -> {
+                val primaryErrLine = result.diagnostics
+                    .firstOrNull { it.severity == DiagnosticSeverity.ERROR }?.line
+
+                // Prominent "Explain & Fix with AI" Action Card
+                Button(
+                    onClick = { onExplainAndFixWithAi(primaryErrLine) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ElectricCyan,
+                        contentColor = ObsidianBase
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("output_explain_fix_ai_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.action_explain_fix_ai),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+
                 if (result.diagnostics.isNotEmpty()) {
                     DiagnosticsSection(
                         diagnostics = result.diagnostics,
-                        onJumpToLine = onJumpToLine
+                        onJumpToLine = onJumpToLine,
+                        onExplainAndFixWithAi = onExplainAndFixWithAi
                     )
                 }
 
@@ -876,7 +913,8 @@ private fun ConsoleStatusHeader(
 @Composable
 private fun DiagnosticsSection(
     diagnostics: List<CompilerDiagnostic>,
-    onJumpToLine: (Int) -> Unit
+    onJumpToLine: (Int) -> Unit,
+    onExplainAndFixWithAi: ((Int?) -> Unit)?
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -913,7 +951,7 @@ private fun DiagnosticsSection(
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -938,6 +976,38 @@ private fun DiagnosticsSection(
                         color = TextPrimary,
                         modifier = Modifier.weight(1f)
                     )
+                    if (isError && onExplainAndFixWithAi != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = ElectricCyan.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onExplainAndFixWithAi(diag.line) }
+                                .testTag("diagnostic_ai_fix_${diag.line}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Fix",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = ElectricCyan,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

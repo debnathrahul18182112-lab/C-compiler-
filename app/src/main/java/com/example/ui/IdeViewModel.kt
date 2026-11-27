@@ -5,13 +5,23 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AiCodeAssistant
+import com.example.data.AiErrorFixResult
+import com.example.data.AiExplanationLanguage
+import com.example.data.AiFixUiState
 import com.example.data.CCodeTemplate
 import com.example.data.CodeTemplates
+import com.example.data.CompilerDiagnostic
 import com.example.data.CompilerRepository
 import com.example.data.CompilerResult
+import com.example.data.DiagnosticSeverity
 import com.example.data.EditorPreferences
+import com.example.editor.AutocompleteSuggestion
+import com.example.editor.CAutocompleteEngine
 import com.example.editor.CEditorHelper
 import com.example.editor.QuickSymbolItem
+import com.example.editor.SuggestionKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +66,14 @@ data class IdeUiState(
     val executionState: ExecutionUiState = ExecutionUiState.Idle,
     val errorLines: Set<Int> = emptySet(),
     val warningLines: Set<Int> = emptySet(),
+    val errorDiagnostics: Map<Int, CompilerDiagnostic> = emptyMap(),
+    val lastCompileErrorStderr: String? = null,
+    val autocompleteSuggestions: List<AutocompleteSuggestion> = emptyList(),
+    val isAiCompleting: Boolean = false,
+    val showAiFixSheet: Boolean = false,
+    val aiFixState: AiFixUiState = AiFixUiState.Idle,
+    val aiExplanationLanguage: AiExplanationLanguage = AiExplanationLanguage.ENGLISH,
+    val aiFixFocusLine: Int? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val showAboutDialog: Boolean = false,
@@ -70,6 +88,7 @@ class IdeViewModel(
 
     private val compilerRepository = CompilerRepository()
     private val editorPreferences = EditorPreferences(application.applicationContext)
+    private val aiCodeAssistant = AiCodeAssistant()
 
     private val _uiState = MutableStateFlow(IdeUiState())
     val uiState: StateFlow<IdeUiState> = _uiState.asStateFlow()
@@ -83,6 +102,8 @@ class IdeViewModel(
     private var activeSessionTurns: MutableList<String> = mutableListOf()
 
     private var runJob: Job? = null
+    private var aiAutocompleteJob: Job? = null
+    private var aiFixJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -100,39 +121,157 @@ class IdeViewModel(
     }
 
     fun selectTab(tab: WorkspaceTab) {
+        if (tab != WorkspaceTab.EDITOR) {
+            dismissAutocomplete()
+        }
         _uiState.update { it.copy(activeTab = tab) }
     }
 
     fun onCodeChange(updatedValue: TextFieldValue) {
         val current = _uiState.value.codeFieldValue
         val processed = CEditorHelper.applySmartEdit(current, updatedValue)
+        val textChanged = processed.text != current.text
 
-        if (processed.text != current.text) {
+        if (textChanged) {
             pushUndoSnapshot(current)
             redoStack.clear()
         }
 
+        // Compute fast local suggestions only when text changed and cursor is collapsed
+        val localSuggestions = if (textChanged && processed.selection.collapsed) {
+            CAutocompleteEngine.getSuggestions(
+                code = processed.text,
+                cursorOffset = processed.selection.start
+            )
+        } else {
+            emptyList()
+        }
+
+        aiAutocompleteJob?.cancel()
+
         _uiState.update { state ->
             state.copy(
                 codeFieldValue = processed,
-                errorLines = if (processed.text != current.text) emptySet() else state.errorLines,
-                warningLines = if (processed.text != current.text) emptySet() else state.warningLines,
+                errorLines = if (textChanged) emptySet() else state.errorLines,
+                warningLines = if (textChanged) emptySet() else state.warningLines,
+                errorDiagnostics = if (textChanged) emptyMap() else state.errorDiagnostics,
+                autocompleteSuggestions = localSuggestions,
+                isAiCompleting = false,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
             )
         }
+
+        // Schedule debounced (~1.5s pause) Gemini context-aware next-line completion
+        if (textChanged && processed.selection.collapsed && processed.text.trim().length >= 12) {
+            scheduleAiNextLineCompletion(
+                snapshotText = processed.text,
+                snapshotCursor = processed.selection.start
+            )
+        }
+    }
+
+    private fun scheduleAiNextLineCompletion(snapshotText: String, snapshotCursor: Int) {
+        aiAutocompleteJob?.cancel()
+        aiAutocompleteJob = viewModelScope.launch {
+            delay(1500L)
+            // Ensure user hasn't edited or left Editor tab during debounce
+            val live = _uiState.value
+            if (live.activeTab != WorkspaceTab.EDITOR ||
+                live.codeFieldValue.text != snapshotText ||
+                live.codeFieldValue.selection.start != snapshotCursor
+            ) {
+                return@launch
+            }
+
+            _uiState.update { it.copy(isAiCompleting = true) }
+            try {
+                val result = aiCodeAssistant.suggestNextLine(snapshotText, snapshotCursor)
+                val nextLine = result.getOrNull()
+
+                val latest = _uiState.value
+                val stillMatches = latest.activeTab == WorkspaceTab.EDITOR &&
+                    latest.codeFieldValue.text == snapshotText &&
+                    latest.codeFieldValue.selection.start == snapshotCursor
+
+                if (stillMatches && nextLine != null) {
+                    val aiItem = AutocompleteSuggestion(
+                        id = "ai_next_line_${nextLine.completion.hashCode()}",
+                        label = nextLine.completion,
+                        detail = nextLine.description,
+                        insertText = nextLine.completion,
+                        cursorOffsetInInsert = nextLine.completion.length,
+                        kind = SuggestionKind.AI,
+                        isNextLineAi = true
+                    )
+                    _uiState.update { state ->
+                        val withoutOldAi = state.autocompleteSuggestions.filterNot { it.isNextLineAi }
+                        state.copy(
+                            autocompleteSuggestions = listOf(aiItem) + withoutOldAi,
+                            isAiCompleting = false
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(isAiCompleting = false) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isAiCompleting = false) }
+            }
+        }
+    }
+
+    fun applyAutocompleteSuggestion(suggestion: AutocompleteSuggestion) {
+        aiAutocompleteJob?.cancel()
+        val current = _uiState.value.codeFieldValue
+        pushUndoSnapshot(current)
+        redoStack.clear()
+        val updated = CAutocompleteEngine.applySuggestion(current, suggestion)
+        _uiState.update { state ->
+            state.copy(
+                codeFieldValue = updated,
+                autocompleteSuggestions = emptyList(),
+                isAiCompleting = false,
+                errorLines = emptySet(),
+                warningLines = emptySet(),
+                errorDiagnostics = emptyMap(),
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = false
+            )
+        }
+    }
+
+    fun dismissAutocomplete() {
+        aiAutocompleteJob?.cancel()
+        _uiState.update { state ->
+            if (state.autocompleteSuggestions.isEmpty() && !state.isAiCompleting) {
+                state
+            } else {
+                state.copy(autocompleteSuggestions = emptyList(), isAiCompleting = false)
+            }
+        }
     }
 
     fun insertQuickSymbol(symbol: QuickSymbolItem) {
+        aiAutocompleteJob?.cancel()
         val current = _uiState.value.codeFieldValue
         pushUndoSnapshot(current)
         redoStack.clear()
         val updated = CEditorHelper.insertSymbol(current, symbol)
+        val localSuggestions = if (updated.selection.collapsed) {
+            CAutocompleteEngine.getSuggestions(updated.text, updated.selection.start)
+        } else {
+            emptyList()
+        }
         _uiState.update { state ->
             state.copy(
                 codeFieldValue = updated,
+                autocompleteSuggestions = localSuggestions,
+                isAiCompleting = false,
                 errorLines = emptySet(),
                 warningLines = emptySet(),
+                errorDiagnostics = emptyMap(),
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = false
             )
@@ -140,13 +279,17 @@ class IdeViewModel(
     }
 
     fun undo() {
+        aiAutocompleteJob?.cancel()
         val previous = undoStack.removeLastOrNull() ?: return
         val current = _uiState.value.codeFieldValue
         redoStack.addLast(current)
         _uiState.update { state ->
             state.copy(
                 codeFieldValue = previous,
+                autocompleteSuggestions = emptyList(),
+                isAiCompleting = false,
                 errorLines = emptySet(),
+                errorDiagnostics = emptyMap(),
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
             )
@@ -154,13 +297,17 @@ class IdeViewModel(
     }
 
     fun redo() {
+        aiAutocompleteJob?.cancel()
         val next = redoStack.removeLastOrNull() ?: return
         val current = _uiState.value.codeFieldValue
         undoStack.addLast(current)
         _uiState.update { state ->
             state.copy(
                 codeFieldValue = next,
+                autocompleteSuggestions = emptyList(),
+                isAiCompleting = false,
                 errorLines = emptySet(),
+                errorDiagnostics = emptyMap(),
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
             )
@@ -193,6 +340,7 @@ class IdeViewModel(
     }
 
     fun loadTemplate(template: CCodeTemplate) {
+        aiAutocompleteJob?.cancel()
         val current = _uiState.value.codeFieldValue
         if (current.text != template.code) {
             pushUndoSnapshot(current)
@@ -211,6 +359,10 @@ class IdeViewModel(
                 executionState = ExecutionUiState.Idle,
                 errorLines = emptySet(),
                 warningLines = emptySet(),
+                errorDiagnostics = emptyMap(),
+                lastCompileErrorStderr = null,
+                autocompleteSuggestions = emptyList(),
+                isAiCompleting = false,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = false,
                 showTemplatesSheet = false,
@@ -227,6 +379,7 @@ class IdeViewModel(
     }
 
     fun loadExternalFile(fileName: String, content: String) {
+        aiAutocompleteJob?.cancel()
         val current = _uiState.value.codeFieldValue
         pushUndoSnapshot(current)
         redoStack.clear()
@@ -243,6 +396,10 @@ class IdeViewModel(
                 executionState = ExecutionUiState.Idle,
                 errorLines = emptySet(),
                 warningLines = emptySet(),
+                errorDiagnostics = emptyMap(),
+                lastCompileErrorStderr = null,
+                autocompleteSuggestions = emptyList(),
+                isAiCompleting = false,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = false,
                 snackbarMessage = "Loaded $cleanName"
@@ -259,6 +416,7 @@ class IdeViewModel(
     }
 
     fun confirmClearEditor() {
+        aiAutocompleteJob?.cancel()
         val current = _uiState.value.codeFieldValue
         if (current.text.isNotEmpty()) {
             pushUndoSnapshot(current)
@@ -272,6 +430,10 @@ class IdeViewModel(
                 executionState = ExecutionUiState.Idle,
                 errorLines = emptySet(),
                 warningLines = emptySet(),
+                errorDiagnostics = emptyMap(),
+                lastCompileErrorStderr = null,
+                autocompleteSuggestions = emptyList(),
+                isAiCompleting = false,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = false,
                 showClearConfirmDialog = false,
@@ -280,15 +442,8 @@ class IdeViewModel(
         }
     }
 
-    /**
-     * Starts a fresh compilation & execution of the C program.
-     * - If the program uses scanf()/fgets()/getchar() and the Input (stdin) tab is empty,
-     *   launches a live turn-by-turn Interactive Terminal Session right inside the Output screen
-     *   so single-input AND do/while loop games (like Number Guessing) work seamlessly!
-     * - If the user pre-filled values in the Input (stdin) tab, runs directly in batch mode
-     *   (still wrapped with the EOF guard so missing extra inputs never infinite-loop!).
-     */
     fun runCode() {
+        dismissAutocomplete()
         val snapshot = _uiState.value
         val code = snapshot.codeFieldValue.text
         val usesInput = code.isNotBlank() && CEditorHelper.usesStandardInput(code)
@@ -321,11 +476,6 @@ class IdeViewModel(
         }
     }
 
-    /**
-     * Sends the next interactive input line typed directly inside the Output terminal.
-     * If a live interactive session is active, appends this line as the next turn (preserving
-     * srand(time(0)) secret numbers and prior guesses!). Otherwise starts a fresh run with this input.
-     */
     fun submitTerminalInput(inputLine: String) {
         val snapshot = _uiState.value
         val code = snapshot.codeFieldValue.text
@@ -347,7 +497,6 @@ class IdeViewModel(
                 previousTranscript = optimisticTranscript
             )
         } else {
-            // Start a fresh interactive run seeded with this single input line
             val seed = System.currentTimeMillis() / 1000L
             activeSessionSeed = seed
             val cleanLine = inputLine.trimEnd('\r', '\n')
@@ -394,7 +543,8 @@ class IdeViewModel(
                     activeTab = WorkspaceTab.OUTPUT,
                     executionState = nextExecState,
                     errorLines = emptySet(),
-                    warningLines = emptySet()
+                    warningLines = emptySet(),
+                    errorDiagnostics = emptyMap()
                 )
             }
 
@@ -425,7 +575,8 @@ class IdeViewModel(
                     executionState = ExecutionUiState.Running,
                     activeTab = WorkspaceTab.OUTPUT,
                     errorLines = emptySet(),
-                    warningLines = emptySet()
+                    warningLines = emptySet(),
+                    errorDiagnostics = emptyMap()
                 )
             }
 
@@ -461,22 +612,23 @@ class IdeViewModel(
                             gccVersion = result.gccVersion
                         ),
                         errorLines = emptySet(),
-                        warningLines = emptySet()
+                        warningLines = emptySet(),
+                        errorDiagnostics = emptyMap(),
+                        lastCompileErrorStderr = null
                     )
                 }
             }
 
             else -> {
-                val errors = when (result) {
-                    is CompilerResult.CompileError -> result.diagnostics
-                        .filter { it.severity == com.example.data.DiagnosticSeverity.ERROR }
-                        .map { it.line }
-                        .toSet()
-                    else -> emptySet()
+                val errorDiagMap = LinkedHashMap<Int, CompilerDiagnostic>()
+                if (result is CompilerResult.CompileError) {
+                    result.diagnostics
+                        .filter { it.severity == DiagnosticSeverity.ERROR }
+                        .forEach { diag -> errorDiagMap.putIfAbsent(diag.line, diag) }
                 }
                 val warnings = when (result) {
                     is CompilerResult.CompileError -> result.diagnostics
-                        .filter { it.severity == com.example.data.DiagnosticSeverity.WARNING }
+                        .filter { it.severity == DiagnosticSeverity.WARNING }
                         .map { it.line }
                         .toSet()
                     is CompilerResult.Success -> result.compileWarnings
@@ -484,6 +636,8 @@ class IdeViewModel(
                         .toSet()
                     else -> emptySet()
                 }
+                val compileStderr = (result as? CompilerResult.CompileError)?.rawStderr
+
                 _uiState.update {
                     it.copy(
                         executionState = ExecutionUiState.Completed(
@@ -491,11 +645,113 @@ class IdeViewModel(
                             usedStdin = usedStdin,
                             wasInteractiveSession = wasInteractive
                         ),
-                        errorLines = errors,
-                        warningLines = warnings
+                        errorLines = errorDiagMap.keys,
+                        warningLines = warnings,
+                        errorDiagnostics = errorDiagMap,
+                        lastCompileErrorStderr = compileStderr
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Triggers Gemini AI Error Fixer for the current GCC compiler errors (optionally focused on a tapped line).
+     */
+    fun requestAiErrorFix(focusLine: Int? = null) {
+        val state = _uiState.value
+        val stderr = state.lastCompileErrorStderr
+            ?: ((state.executionState as? ExecutionUiState.Completed)?.result as? CompilerResult.CompileError)?.rawStderr
+            ?: return
+        val code = state.codeFieldValue.text
+        if (code.isBlank()) return
+
+        val resolvedFocusLine = focusLine ?: state.errorLines.minOrNull()
+        aiFixJob?.cancel()
+
+        _uiState.update {
+            it.copy(
+                showAiFixSheet = true,
+                aiFixState = AiFixUiState.Loading,
+                aiFixFocusLine = resolvedFocusLine
+            )
+        }
+
+        val language = _uiState.value.aiExplanationLanguage
+        aiFixJob = viewModelScope.launch {
+            try {
+                val result = aiCodeAssistant.explainAndFixError(
+                    code = code,
+                    gccErrorOutput = stderr,
+                    focusLine = resolvedFocusLine,
+                    language = language
+                )
+                result.fold(
+                    onSuccess = { fix ->
+                        _uiState.update { it.copy(aiFixState = AiFixUiState.Success(fix)) }
+                    },
+                    onFailure = { err ->
+                        _uiState.update {
+                            it.copy(
+                                aiFixState = AiFixUiState.Error(
+                                    err.localizedMessage ?: "Failed to analyze error with Gemini AI."
+                                )
+                            )
+                        }
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    fun selectAiExplanationLanguage(language: AiExplanationLanguage) {
+        _uiState.update { it.copy(aiExplanationLanguage = language) }
+        if (_uiState.value.showAiFixSheet) {
+            requestAiErrorFix(_uiState.value.aiFixFocusLine)
+        }
+    }
+
+    fun applyAiFix(fix: AiErrorFixResult) {
+        aiAutocompleteJob?.cancel()
+        aiFixJob?.cancel()
+        val current = _uiState.value.codeFieldValue
+        pushUndoSnapshot(current)
+        redoStack.clear()
+
+        val updatedCode = fix.fixedCode
+        val targetOffset = CEditorHelper.offsetForLine(updatedCode, fix.lineNumber)
+
+        _uiState.update { state ->
+            state.copy(
+                codeFieldValue = TextFieldValue(
+                    text = updatedCode,
+                    selection = TextRange(targetOffset)
+                ),
+                activeTab = WorkspaceTab.EDITOR,
+                errorLines = emptySet(),
+                warningLines = emptySet(),
+                errorDiagnostics = emptyMap(),
+                lastCompileErrorStderr = null,
+                autocompleteSuggestions = emptyList(),
+                isAiCompleting = false,
+                showAiFixSheet = false,
+                aiFixState = AiFixUiState.Idle,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = false,
+                snackbarMessage = "Applied AI fix for Line ${fix.lineNumber} (tap Undo to revert)"
+            )
+        }
+    }
+
+    fun dismissAiFixSheet() {
+        aiFixJob?.cancel()
+        _uiState.update {
+            it.copy(
+                showAiFixSheet = false,
+                aiFixState = AiFixUiState.Idle
+            )
         }
     }
 
@@ -505,6 +761,7 @@ class IdeViewModel(
     }
 
     fun jumpToLine(lineNumber: Int) {
+        dismissAutocomplete()
         val text = _uiState.value.codeFieldValue.text
         val offset = CEditorHelper.offsetForLine(text, lineNumber)
         _uiState.update { state ->
