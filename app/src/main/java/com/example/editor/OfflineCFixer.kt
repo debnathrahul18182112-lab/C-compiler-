@@ -172,9 +172,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "লাইন $primaryLine-এ ভুল করে একটি অপ্রয়োজনীয় ক্যারেক্টার (`$strayToken`) ঢুকে গেছে, যা C কোডে অনুমোদিত নয়। ওটা সরিয়ে দেওয়া হয়েছে।"
+                        "লাইন $primaryLine-এ ভুল করে একটি অপ্রয়োজনীয় ক্যারেক্টার ('$strayToken') ঢুকে গেছে, যা C কোডে অনুমোদিত নয়। ওটা সরিয়ে দেওয়া হয়েছে।"
                     } else {
-                        "Line $primaryLine contains a stray invalid character (`$strayToken`) that is not allowed in C syntax. Removed it cleanly."
+                        "Line $primaryLine contains a stray invalid character ('$strayToken') that is not allowed in C syntax. Removed it cleanly."
                     },
                     fixedLine = cleaned.ifBlank { "// Removed stray character on line $primaryLine" },
                     fixedCode = lines.joinToString("\n"),
@@ -197,9 +197,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "লাইন $primaryLine-এ ভুল করে অতিরিক্ত `$badToken` লেখা হয়ে গেছে, যা বৈধ C স্টেটমেন্ট নয়। অপ্রয়োজনীয় `$badToken` লাইনটা সরিয়ে দেওয়া হয়েছে।"
+                        "লাইন $primaryLine-এ ভুল করে অতিরিক্ত '$badToken' লেখা হয়ে গেছে, যা বৈধ C স্টেটমেন্ট নয়। অপ্রয়োজনীয় '$badToken' লাইনটা সরিয়ে দেওয়া হয়েছে।"
                     } else {
-                        "Line $primaryLine has an unexpected stray `$badToken` token that isn't valid C syntax. Removed the stray token."
+                        "Line $primaryLine has an unexpected stray '$badToken' token that isn't valid C syntax. Removed the stray token."
                     },
                     fixedLine = "// Removed stray '$badToken' from line $primaryLine",
                     fixedCode = lines.joinToString("\n"),
@@ -220,9 +220,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "লাইন $primaryLine-এ ভুল জায়গায় `$badToken` বসে গিয়েছিল, তাই কম্পাইলার কোডটা বুঝতে পারেনি। অপ্রয়োজনীয় `$badToken` সরিয়ে দেওয়া হয়েছে।"
+                        "লাইন $primaryLine-এ ভুল জায়গায় '$badToken' বসে গিয়েছিল, তাই কম্পাইলার কোডটা বুঝতে পারেনি। অপ্রয়োজনীয় '$badToken' সরিয়ে দেওয়া হয়েছে।"
                     } else {
-                        "Line $primaryLine had an unexpected `$badToken` token in the wrong position. Removed `$badToken` to fix the syntax."
+                        "Line $primaryLine had an unexpected '$badToken' token in the wrong position. Removed '$badToken' to fix the syntax."
                     },
                     fixedLine = updated.ifBlank { "// Removed unexpected '$badToken'" },
                     fixedCode = lines.joinToString("\n"),
@@ -240,9 +240,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "C-তে `bool` ব্যবহার করতে হলে `#include <stdbool.h>` যোগ করতে হয়। উপরে হেডারটা যোগ করে দেওয়া হয়েছে।"
+                        "C-তে 'bool' ব্যবহার করতে হলে #include <stdbool.h> যোগ করতে হয়। উপরে হেডারটা যোগ করে দেওয়া হয়েছে।"
                     } else {
-                        "Using `bool` in C requires `#include <stdbool.h>`. Added it at the top of your file."
+                        "Using 'bool' in C requires #include <stdbool.h>. Added it at the top of your file."
                     },
                     fixedLine = includeLine,
                     fixedCode = "$includeLine\n$code",
@@ -258,9 +258,9 @@ object OfflineCFixer {
                     return AiErrorFixResult(
                         lineNumber = primaryLine,
                         explanation = if (language == AiExplanationLanguage.BENGALI) {
-                            "C ল্যাঙ্গুয়েজ case-sensitive, তাই `$typeName`-এর বদলে ছোট হাতের `$fixedType` লিখতে হয়। লাইন $primaryLine ঠিক করে দেওয়া হয়েছে।"
+                            "C ল্যাঙ্গুয়েজ case-sensitive, তাই '$typeName'-এর বদলে ছোট হাতের '$fixedType' লিখতে হয়। লাইন $primaryLine ঠিক করে দেওয়া হয়েছে।"
                         } else {
-                            "C is case-sensitive, so `$typeName` must be written as `$fixedType`. Fixed line $primaryLine."
+                            "C is case-sensitive, so '$typeName' must be written as '$fixedType'. Fixed line $primaryLine."
                         },
                         fixedLine = updatedLine,
                         fixedCode = lines.joinToString("\n"),
@@ -281,9 +281,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = mainTypoIdx + 1,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "C প্রোগ্রামের এন্ট্রি ফাংশনের নাম সবসময় ছোট হাতের `main()` হতে হয়। লাইন ${mainTypoIdx + 1}-এ এটা ঠিক করে `main()` করা হয়েছে।"
+                        "C প্রোগ্রামের এন্ট্রি ফাংশনের নাম সবসময় ছোট হাতের main() হতে হয়। লাইন ${mainTypoIdx + 1}-এ এটা ঠিক করে main() করা হয়েছে।"
                     } else {
-                        "Every C program's entry function must be spelled lowercase `main()`. Fixed line ${mainTypoIdx + 1}."
+                        "Every C program's entry function must be spelled lowercase main(). Fixed line ${mainTypoIdx + 1}."
                     },
                     fixedLine = updated,
                     fixedCode = lines.joinToString("\n"),
@@ -303,9 +303,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "`$fnName()` ফাংশন ব্যবহার করার জন্য `$includeLine` হেডার ফাইল যোগ করা হয়নি। ফাইলের একদম উপরে `$includeLine` যোগ করা হয়েছে।"
+                        "$fnName() ফাংশন ব্যবহার করার জন্য $includeLine হেডার ফাইল যোগ করা হয়নি। ফাইলের একদম উপরে $includeLine যোগ করা হয়েছে।"
                     } else {
-                        "The function `$fnName()` requires the `$header` header file. Added `$includeLine` at the top of your program."
+                        "The function $fnName() requires the $header header file. Added $includeLine at the top of your program."
                     },
                     fixedLine = includeLine,
                     fixedCode = fixedCode,
@@ -321,9 +321,9 @@ object OfflineCFixer {
                     return AiErrorFixResult(
                         lineNumber = primaryLine,
                         explanation = if (language == AiExplanationLanguage.BENGALI) {
-                            "লাইন $primaryLine-এ `$fnName` বানানটা ভুল ছিল। এটাকে ঠিক করে `$correctedTypo` করা হয়েছে।"
+                            "লাইন $primaryLine-এ '$fnName' বানানটা ভুল ছিল। এটাকে ঠিক করে '$correctedTypo' করা হয়েছে।"
                         } else {
-                            "Typo on line $primaryLine: `$fnName` is not a valid C function. Corrected it to `$correctedTypo`."
+                            "Typo on line $primaryLine: '$fnName' is not a valid C function. Corrected it to '$correctedTypo'."
                         },
                         fixedLine = updatedLine,
                         fixedCode = lines.joinToString("\n"),
@@ -343,9 +343,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "`scanf()`-এ ভেরিয়েবলের মেমোরি ঠিকানা পাঠাতে ভেরিয়েবলের আগে `&` দিতে হয়। লাইন $primaryLine-এ `&` যোগ করে দেওয়া হয়েছে।"
+                        "scanf()-এ ভেরিয়েবলের মেমোরি ঠিকানা পাঠাতে ভেরিয়েবলের আগে '&' দিতে হয়। লাইন $primaryLine-এ '&' যোগ করে দেওয়া হয়েছে।"
                     } else {
-                        "`scanf()` needs the address-of operator `&` before the variable name. Added `&` on line $primaryLine."
+                        "scanf() needs the address-of operator '&' before the variable name. Added '&' on line $primaryLine."
                     },
                     fixedLine = fixed,
                     fixedCode = lines.joinToString("\n"),
@@ -369,9 +369,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "`$varName` ভেরিয়েবলটি আগে একবার declare করা আছে, তাই লাইন $primaryLine-এ আবার টাইপ লেখা যাবে না। বাড়তি টাইপটা সরিয়ে দেওয়া হয়েছে।"
+                        "'$varName' ভেরিয়েবলটি আগে একবার declare করা আছে, তাই লাইন $primaryLine-এ আবার টাইপ লেখা যাবে না। বাড়তি টাইপটা সরিয়ে দেওয়া হয়েছে।"
                     } else {
-                        "Variable `$varName` was already declared earlier, so you shouldn't repeat its type on line $primaryLine. Removed the duplicate type."
+                        "Variable '$varName' was already declared earlier, so you shouldn't repeat its type on line $primaryLine. Removed the duplicate type."
                     },
                     fixedLine = updated,
                     fixedCode = lines.joinToString("\n"),
@@ -392,9 +392,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "C-তে `$ident` ব্যবহার করতে হলে `#include <stdbool.h>` যোগ করতে হয়। উপরে হেডারটা যোগ করে দেওয়া হয়েছে।"
+                        "C-তে '$ident' ব্যবহার করতে হলে #include <stdbool.h> যোগ করতে হয়। উপরে হেডারটা যোগ করে দেওয়া হয়েছে।"
                     } else {
-                        "Using `$ident` in C requires `#include <stdbool.h>`. Added it at the top of your file."
+                        "Using '$ident' in C requires #include <stdbool.h>. Added it at the top of your file."
                     },
                     fixedLine = includeLine,
                     fixedCode = "$includeLine\n$code",
@@ -410,9 +410,9 @@ object OfflineCFixer {
                     return AiErrorFixResult(
                         lineNumber = primaryLine,
                         explanation = if (language == AiExplanationLanguage.BENGALI) {
-                            "লাইন $primaryLine-এ `$ident` বানান ভুল ছিল। ঠিক করে `$typoFix` করে দেওয়া হয়েছে।"
+                            "লাইন $primaryLine-এ '$ident' বানান ভুল ছিল। ঠিক করে '$typoFix' করে দেওয়া হয়েছে।"
                         } else {
-                            "Typo on line $primaryLine: `$ident` was likely meant to be `$typoFix`."
+                            "Typo on line $primaryLine: '$ident' was likely meant to be '$typoFix'."
                         },
                         fixedLine = updatedLine,
                         fixedCode = lines.joinToString("\n"),
@@ -427,9 +427,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "লাইন $primaryLine-এ ভুল করে অতিরিক্ত `$ident` লেখা হয়ে গেছে, যেটা কোনো ভেরিয়েবল বা C স্টেটমেন্ট নয়। অপ্রয়োজনীয় লাইনটা সরিয়ে দেওয়া হয়েছে।"
+                        "লাইন $primaryLine-এ ভুল করে অতিরিক্ত '$ident' লেখা হয়ে গেছে, যেটা কোনো ভেরিয়েবল বা C স্টেটমেন্ট নয়। অপ্রয়োজনীয় লাইনটা সরিয়ে দেওয়া হয়েছে।"
                     } else {
-                        "Line $primaryLine contains a stray undeclared token `$ident` that isn't a valid C statement or variable. Removed the stray line."
+                        "Line $primaryLine contains a stray undeclared token '$ident' that isn't a valid C statement or variable. Removed the stray line."
                     },
                     fixedLine = "// Removed stray '$ident' from line $primaryLine",
                     fixedCode = lines.joinToString("\n"),
@@ -444,9 +444,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "লাইন $primaryLine-এ `$ident` ভেরিয়েবলটি আগে declare করা হয়নি। এর আগে `int` যোগ করে ভেরিয়েবলটি declare করা হয়েছে।"
+                        "লাইন $primaryLine-এ '$ident' ভেরিয়েবলটি আগে declare করা হয়নি। এর আগে 'int' যোগ করে ভেরিয়েবলটি declare করা হয়েছে।"
                     } else {
-                        "Variable `$ident` on line $primaryLine was used without declaring its data type. Declared it as `int $ident`."
+                        "Variable '$ident' on line $primaryLine was used without declaring its data type. Declared it as 'int $ident'."
                     },
                     fixedLine = updatedLine,
                     fixedCode = lines.joinToString("\n"),
@@ -466,9 +466,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = targetLineNo,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "লাইন $targetLineNo-এর শেষে সেমিকোলন (`;`) বাদ পড়ে গেছে। C প্রোগ্রামে প্রতিটি স্টেটমেন্টের শেষে `;` দিতে হয়।"
+                        "লাইন $targetLineNo-এর শেষে সেমিকোলন (;) বাদ পড়ে গেছে। C প্রোগ্রামে প্রতিটি স্টেটমেন্টের শেষে ';' দিতে হয়।"
                     } else {
-                        "Missing semicolon (`;`) at the end of line $targetLineNo. Every C statement must end with `;`."
+                        "Missing semicolon (;) at the end of line $targetLineNo. Every C statement must end with ';'."
                     },
                     fixedLine = fixedLine,
                     fixedCode = lines.joinToString("\n"),
@@ -498,9 +498,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "লাইন $primaryLine-এ স্ট্রিং-এর শেষের ডাবল কোট (`\"`) বন্ধ করা হয়নি। কোটেশন মার্ক বন্ধ করে দেওয়া হয়েছে।"
+                        "লাইন $primaryLine-এ স্ট্রিং-এর শেষের ডাবল কোট (\") বন্ধ করা হয়নি। কোটেশন মার্ক বন্ধ করে দেওয়া হয়েছে।"
                     } else {
-                        "Line $primaryLine has an unclosed string literal (missing `\"`). Closed the quotation mark."
+                        "Line $primaryLine has an unclosed string literal (missing \"). Closed the quotation mark."
                     },
                     fixedLine = fixedLine,
                     fixedCode = lines.joinToString("\n"),
@@ -527,9 +527,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "লাইন $primaryLine-এ বন্ধনী `)` বন্ধ করা হয়নি। প্রয়োজনীয় `$missing` যোগ করে দেওয়া হয়েছে।"
+                        "লাইন $primaryLine-এ বন্ধনী ')' বন্ধ করা হয়নি। প্রয়োজনীয় '$missing' যোগ করে দেওয়া হয়েছে।"
                     } else {
-                        "Line $primaryLine is missing a closing parenthesis `)`. Added `$missing` to balance the expression."
+                        "Line $primaryLine is missing a closing parenthesis ')'. Added '$missing' to balance the expression."
                     },
                     fixedLine = fixedLine,
                     fixedCode = lines.joinToString("\n"),
@@ -555,9 +555,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "লাইন $primaryLine-এ থার্ড ব্র্যাকেট `]` বন্ধ করা হয়নি। প্রয়োজনীয় `$missing` যোগ করে দেওয়া হয়েছে।"
+                        "লাইন $primaryLine-এ থার্ড ব্র্যাকেট ']' বন্ধ করা হয়নি। প্রয়োজনীয় '$missing' যোগ করে দেওয়া হয়েছে।"
                     } else {
-                        "Line $primaryLine is missing a closing bracket `]`. Added `$missing`."
+                        "Line $primaryLine is missing a closing bracket ']'. Added '$missing'."
                     },
                     fixedLine = fixedLine,
                     fixedCode = lines.joinToString("\n"),
@@ -576,9 +576,9 @@ object OfflineCFixer {
                 return AiErrorFixResult(
                     lineNumber = primaryLine,
                     explanation = if (language == AiExplanationLanguage.BENGALI) {
-                        "তোমার কোডে $missingCount টি ক্লোজিং কার্লি ব্রেস (`}`) বাদ পড়েছে। শেষে `}` যোগ করে ব্লকটা বন্ধ করে দেওয়া হয়েছে।"
+                        "তোমার কোডে $missingCount টি ক্লোজিং কার্লি ব্রেস ('}') বাদ পড়েছে। শেষে '}' যোগ করে ব্লকটা বন্ধ করে দেওয়া হয়েছে।"
                     } else {
-                        "Your code is missing $missingCount closing curly brace(s) `}`. Added the missing `}` at the end."
+                        "Your code is missing $missingCount closing curly brace(s) '}'. Added the missing '}' at the end."
                     },
                     fixedLine = "}",
                     fixedCode = lines.joinToString("\n"),
