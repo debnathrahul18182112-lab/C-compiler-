@@ -16,11 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - friend: Rahul Debnath
+            version: v-1.4.1.4-special-edition
+            subtitle: by Rahul Debnath
           - friend: SHIRSENDU
-            version: v-2.0.0.1-SHIRSENDU
+            version: v-2.0.0.2-SHIRSENDU
             subtitle: by SHIRSENDU
           - friend: SHUVADIP
-            version: v-2.0.0.1-SHUVADIP
+            version: v-2.0.0.2-SHUVADIP
             subtitle: by SHUVADIP
 
     steps:

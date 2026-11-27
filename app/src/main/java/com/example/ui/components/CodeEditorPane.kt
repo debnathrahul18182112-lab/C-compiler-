@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -59,12 +60,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -121,11 +124,20 @@ fun CodeEditorPane(
 
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
 
-    val lineCount by remember(codeFieldValue.text) {
+    val lineStartOffsets by remember(codeFieldValue.text) {
         derivedStateOf {
-            maxOf(1, codeFieldValue.text.count { it == '\n' } + 1)
+            val text = codeFieldValue.text
+            buildList {
+                add(0)
+                for (i in text.indices) {
+                    if (text[i] == '\n') {
+                        add(i + 1)
+                    }
+                }
+            }
         }
     }
+    val lineCount = lineStartOffsets.size
 
     val cursorPosition by remember(codeFieldValue.text, codeFieldValue.selection.start) {
         derivedStateOf {
@@ -145,7 +157,12 @@ fun CodeEditorPane(
             fontSize = fontSizeSp.sp,
             lineHeight = lineHeightSp,
             color = TextPrimary,
-            letterSpacing = 0.sp
+            letterSpacing = 0.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.None
+            )
         )
     }
 
@@ -153,7 +170,7 @@ fun CodeEditorPane(
         CSyntaxVisualTransformation(cursorOffset = codeFieldValue.selection.start)
     }
 
-    val gutterMinWidth = if (lineCount >= 100) 52.dp else 44.dp
+    val gutterMinWidth = if (lineCount >= 100) 56.dp else 48.dp
 
     Column(
         modifier = modifier
@@ -207,15 +224,48 @@ fun CodeEditorPane(
                     .verticalScroll(verticalScroll)
                     .background(EditorSurface)
             ) {
-                // Line Number Gutter (with clickable error badges)
-                Column(
+                // Line Number Gutter locked pixel-for-pixel to BasicTextField's TextLayoutResult
+                val fallbackLineHeightPx = with(density) { lineHeightSp.toPx() }
+                val layout = textLayoutResult
+                val layoutTextLen = layout?.layoutInput?.text?.length ?: 0
+                val gutterContentHeightDp = with(density) {
+                    val measuredHeightPx = layout?.size?.height?.toFloat() ?: 0f
+                    val minLinesHeightPx = lineCount * fallbackLineHeightPx
+                    maxOf(measuredHeightPx, minLinesHeightPx).toDp()
+                }
+
+                Box(
                     modifier = Modifier
-                        .widthIn(min = gutterMinWidth)
+                        .width(gutterMinWidth + 10.dp)
                         .background(GutterSurface)
-                        .padding(top = 12.dp, bottom = 140.dp, start = 4.dp, end = 6.dp),
-                    horizontalAlignment = Alignment.End
+                        .padding(top = 12.dp, bottom = 140.dp, start = 4.dp, end = 6.dp)
+                        .height(gutterContentHeightDp)
                 ) {
                     for (line in 1..lineCount) {
+                        val lineIdx = line - 1
+                        val startOffset = lineStartOffsets[lineIdx]
+                        val (topPx, bottomPx) = if (layout != null && layout.lineCount > 0) {
+                            if (startOffset <= layoutTextLen) {
+                                val visualLine = layout.getLineForOffset(startOffset)
+                                    .coerceIn(0, layout.lineCount - 1)
+                                layout.getLineTop(visualLine) to layout.getLineBottom(visualLine)
+                            } else {
+                                val lastIdx = layout.lineCount - 1
+                                val lastBottom = layout.getLineBottom(lastIdx)
+                                val lastHeight = (lastBottom - layout.getLineTop(lastIdx))
+                                    .coerceAtLeast(fallbackLineHeightPx)
+                                val extraLines = (lineIdx - lastIdx).coerceAtLeast(1)
+                                val top = lastBottom + (extraLines - 1) * lastHeight
+                                top to (top + lastHeight)
+                            }
+                        } else {
+                            val top = lineIdx * fallbackLineHeightPx
+                            top to (top + fallbackLineHeightPx)
+                        }
+                        val rowHeightDp = with(density) {
+                            (bottomPx - topPx).coerceAtLeast(fallbackLineHeightPx * 0.8f).toDp()
+                        }
+
                         val isActive = line == activeLine
                         val isError = line in errorLines
                         val isWarning = line in warningLines
@@ -223,7 +273,7 @@ fun CodeEditorPane(
                         val bgColor = when {
                             isError -> ErrorCrimsonBg
                             isActive -> ActiveLineHighlight
-                            else -> GutterSurface
+                            else -> Color.Transparent
                         }
                         val numColor = when {
                             isError -> ErrorCrimson
@@ -234,6 +284,9 @@ fun CodeEditorPane(
 
                         Row(
                             modifier = Modifier
+                                .fillMaxWidth()
+                                .offset { IntOffset(0, topPx.roundToInt()) }
+                                .height(rowHeightDp)
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(bgColor)
                                 .then(
@@ -262,7 +315,8 @@ fun CodeEditorPane(
                                         style = TextStyle(
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = ObsidianBase
+                                            color = ObsidianBase,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
                                         )
                                     )
                                 }
@@ -281,11 +335,14 @@ fun CodeEditorPane(
                                 style = TextStyle(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = fontSizeSp.sp,
-                                    lineHeight = lineHeightSp,
+                                    lineHeight = fontSizeSp.sp,
                                     fontWeight = if (isActive || isError) FontWeight.SemiBold else FontWeight.Normal,
                                     color = numColor,
-                                    textAlign = TextAlign.End
-                                )
+                                    textAlign = TextAlign.End,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                ),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -294,7 +351,7 @@ fun CodeEditorPane(
                 VerticalDivider(
                     thickness = 1.dp,
                     color = HairlineBorder.copy(alpha = 0.7f),
-                    modifier = Modifier.fillMaxHeight()
+                    modifier = Modifier.height(gutterContentHeightDp + 152.dp)
                 )
 
                 // Code Text Area with Line-by-Line Error Row Highlights & Red Wavy Underlines
@@ -315,14 +372,24 @@ fun CodeEditorPane(
                         modifier = Modifier
                             .widthIn(min = 320.dp)
                             .drawBehind {
-                                val layout = textLayoutResult ?: return@drawBehind
-                                val totalLayoutLines = layout.lineCount
+                                val drawLayout = textLayoutResult ?: return@drawBehind
+                                val totalLayoutLines = drawLayout.lineCount
+                                val drawTextLen = drawLayout.layoutInput.text.length
+
+                                fun visualLineForLogical(logicalLine: Int): Int? {
+                                    val idx = logicalLine - 1
+                                    if (idx !in lineStartOffsets.indices) return null
+                                    val offset = lineStartOffsets[idx]
+                                    if (offset > drawTextLen) return null
+                                    val vLine = drawLayout.getLineForOffset(offset)
+                                    return if (vLine in 0 until totalLayoutLines) vLine else null
+                                }
 
                                 // Subtle active line highlight
-                                val activeIdx = activeLine - 1
-                                if (activeIdx in 0 until totalLayoutLines && activeLine !in errorLines) {
-                                    val top = layout.getLineTop(activeIdx)
-                                    val bottom = layout.getLineBottom(activeIdx)
+                                val activeVisualLine = visualLineForLogical(activeLine)
+                                if (activeVisualLine != null && activeLine !in errorLines) {
+                                    val top = drawLayout.getLineTop(activeVisualLine)
+                                    val bottom = drawLayout.getLineBottom(activeVisualLine)
                                     drawRect(
                                         color = ActiveLineHighlight.copy(alpha = 0.45f),
                                         topLeft = Offset(x = -12f, y = top),
@@ -332,13 +399,12 @@ fun CodeEditorPane(
 
                                 // Highlight every GCC error line with subtle red row tint + wavy red underline
                                 for (errLine in errorLines) {
-                                    val idx = errLine - 1
-                                    if (idx !in 0 until totalLayoutLines) continue
+                                    val idx = visualLineForLogical(errLine) ?: continue
 
-                                    val top = layout.getLineTop(idx)
-                                    val bottom = layout.getLineBottom(idx)
-                                    val left = layout.getLineLeft(idx)
-                                    val right = layout.getLineRight(idx).coerceAtLeast(left + 40f)
+                                    val top = drawLayout.getLineTop(idx)
+                                    val bottom = drawLayout.getLineBottom(idx)
+                                    val left = drawLayout.getLineLeft(idx)
+                                    val right = drawLayout.getLineRight(idx).coerceAtLeast(left + 40f)
 
                                     // Row highlight
                                     drawRect(
