@@ -6,11 +6,16 @@ import com.example.data.CompilerDiagnostic
 import com.example.data.DiagnosticSeverity
 
 /**
- * Instant, 100% offline C syntax error analyzer and fixer for common GCC errors
- * (missing semicolons, missing #include headers, common function typos, stray tokens,
- * unclosed quotes/parentheses/braces, and undeclared simple variables).
+ * Instant, 100% offline C syntax error analyzer and fixer for common GCC errors:
+ * - Missing semicolons (;)
+ * - Missing #include headers (<stdio.h>, <stdlib.h>, <string.h>, <math.h>, <stdbool.h>, etc.)
+ * - Common typos & auto-capitalized keywords from mobile keyboards (Int -> int, Main -> main, pritnf -> printf)
+ * - Stray tokens/characters ('.', 'h', '@', extra closing braces, etc.)
+ * - Missing '&' in scanf()
+ * - Unclosed quotes ("), parentheses ()), brackets (]), and braces (})
+ * - Variable redeclaration & simple undeclared variables
  *
- * Returns null for complex semantic/pointer/logic errors so those automatically route to Gemini AI.
+ * Returns null for complex logic/pointer/struct errors so those route to Gemini AI.
  */
 object OfflineCFixer {
 
@@ -74,15 +79,39 @@ object OfflineCFixer {
         "duoble" to "double",
         "cahr" to "char",
         "whlie" to "while",
-        "swicth" to "switch"
+        "swicth" to "switch",
+        "incldue" to "include",
+        "inlcude" to "include"
+    )
+
+    private val capitalizedTypes = mapOf(
+        "Int" to "int",
+        "Float" to "float",
+        "Double" to "double",
+        "Char" to "char",
+        "Void" to "void",
+        "Long" to "long",
+        "Short" to "short",
+        "Const" to "const",
+        "Struct" to "struct",
+        "String" to "char*",
+        "Boolean" to "bool"
     )
 
     private val implicitFnRegex = Regex("""implicit declaration of function ['‘`]([A-Za-z_][A-Za-z0-9_]*)['’`]""")
     private val undeclaredRegex = Regex("""['‘`]([A-Za-z_][A-Za-z0-9_]*)['’`]\s+undeclared""")
+    private val unknownTypeRegex = Regex("""unknown type name ['‘`]([A-Za-z_][A-Za-z0-9_]*)['’`]""")
+    private val redeclarationRegex = Regex("""redeclaration of ['‘`]([A-Za-z_][A-Za-z0-9_]*)['’`]""")
+    private val expectedBeforeTokenRegex = Regex(
+        """expected\s+(?:identifier or ['‘`]\(['’`]|expression|declaration specifiers(?:\s+or\s+['‘`]\.\.\.['’`])?|statement)\s+before\s+['‘`]([^'’`]+)['’`]\s+token"""
+    )
+    private val strayCharRegex = Regex("""stray\s+['‘`]([^'’`]+)['’`]\s+in program""")
     private val expectedSemicolonRegex = Regex("""expected\s+['‘`];['’`]|expected\s+['‘`],['’`]\s+or\s+['‘`];['’`]""")
     private val expectedCloseParenRegex = Regex("""expected\s+['‘`]\)['’`]""")
+    private val expectedCloseBracketRegex = Regex("""expected\s+['‘`]\]['’`]""")
     private val expectedCloseBraceRegex = Regex("""expected\s+['‘`]\}['’`]|at end of input""")
     private val missingQuoteRegex = Regex("""missing terminating\s+["']\s+character""")
+    private val scanfMissingAmpRegex = Regex("""expects argument of type ['‘`][^'’`]+\*['’`],\s+but argument \d+ has type""")
 
     fun tryFix(
         code: String,
@@ -123,7 +152,147 @@ object OfflineCFixer {
             )
         }
 
-        // 2. Missing #include header for standard C library functions (printf, sqrt, strlen, etc.)
+        // 2. Stray character in program (e.g., stray '@' / '#' / non-ASCII from phone keyboard)
+        val strayMatch = strayCharRegex.find(msg)
+        if (strayMatch != null) {
+            val idx = primaryLine - 1
+            val original = lines[idx]
+            val strayToken = strayMatch.groupValues[1]
+            val cleaned = if (strayToken.startsWith("\\")) {
+                original.filter { it.code in 32..126 || it == '\t' }
+            } else {
+                original.replace(strayToken, "")
+            }
+            if (cleaned != original) {
+                if (cleaned.isBlank()) {
+                    lines.removeAt(idx)
+                } else {
+                    lines[idx] = cleaned
+                }
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "লাইন $primaryLine-এ ভুল করে একটি অপ্রয়োজনীয় ক্যারেক্টার (`$strayToken`) ঢুকে গেছে, যা C কোডে অনুমোদিত নয়। ওটা সরিয়ে দেওয়া হয়েছে।"
+                    } else {
+                        "Line $primaryLine contains a stray invalid character (`$strayToken`) that is not allowed in C syntax. Removed it cleanly."
+                    },
+                    fixedLine = cleaned.ifBlank { "// Removed stray character on line $primaryLine" },
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+        }
+
+        // 3. Stray / unexpected token before identifier, expression, or declaration (e.g. `expected identifier or '(' before '.' token`)
+        val beforeTokenMatch = expectedBeforeTokenRegex.find(msg)
+        if (beforeTokenMatch != null) {
+            val badToken = beforeTokenMatch.groupValues[1]
+            val idx = primaryLine - 1
+            val original = lines[idx]
+            val trimmed = original.trim()
+
+            // Case 3a: Whole line is just stray punctuation/junk (like `.` or `..` or `;` or extra `}`)
+            if (trimmed == badToken || trimmed.all { !it.isLetterOrDigit() && it != '{' && it != '#' }) {
+                lines.removeAt(idx)
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "লাইন $primaryLine-এ ভুল করে অতিরিক্ত `$badToken` লেখা হয়ে গেছে, যা বৈধ C স্টেটমেন্ট নয়। অপ্রয়োজনীয় `$badToken` লাইনটা সরিয়ে দেওয়া হয়েছে।"
+                    } else {
+                        "Line $primaryLine has an unexpected stray `$badToken` token that isn't valid C syntax. Removed the stray token."
+                    },
+                    fixedLine = "// Removed stray '$badToken' from line $primaryLine",
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+
+            // Case 3b: Remove the exact stray token at the reported column (or first occurrence on that line)
+            val colIdx = (targetDiag?.column?.minus(1) ?: original.indexOf(badToken))
+                .coerceIn(0, (original.length - badToken.length).coerceAtLeast(0))
+            val updated = if (original.startsWith(badToken, colIdx)) {
+                original.removeRange(colIdx, colIdx + badToken.length)
+            } else {
+                original.replaceFirst(badToken, "")
+            }
+            if (updated != original) {
+                if (updated.isBlank()) lines.removeAt(idx) else lines[idx] = updated
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "লাইন $primaryLine-এ ভুল জায়গায় `$badToken` বসে গিয়েছিল, তাই কম্পাইলার কোডটা বুঝতে পারেনি। অপ্রয়োজনীয় `$badToken` সরিয়ে দেওয়া হয়েছে।"
+                    } else {
+                        "Line $primaryLine had an unexpected `$badToken` token in the wrong position. Removed `$badToken` to fix the syntax."
+                    },
+                    fixedLine = updated.ifBlank { "// Removed unexpected '$badToken'" },
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+        }
+
+        // 4. Unknown type name (auto-capitalized Int/Float/Char/Void/Double or missing <stdbool.h> for bool)
+        val unknownTypeMatch = unknownTypeRegex.find(msg)
+        if (unknownTypeMatch != null) {
+            val typeName = unknownTypeMatch.groupValues[1]
+            if (typeName == "bool" && !code.contains("<stdbool.h>")) {
+                val includeLine = "#include <stdbool.h>"
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "C-তে `bool` ব্যবহার করতে হলে `#include <stdbool.h>` যোগ করতে হয়। উপরে হেডারটা যোগ করে দেওয়া হয়েছে।"
+                    } else {
+                        "Using `bool` in C requires `#include <stdbool.h>`. Added it at the top of your file."
+                    },
+                    fixedLine = includeLine,
+                    fixedCode = "$includeLine\n$code",
+                    isOfflineFix = true
+                )
+            }
+            val fixedType = capitalizedTypes[typeName] ?: commonTypos[typeName.lowercase()]
+            if (fixedType != null) {
+                val idx = primaryLine - 1
+                val updatedLine = lines[idx].replaceFirst(Regex("""\b${Regex.escape(typeName)}\b"""), fixedType)
+                if (updatedLine != lines[idx]) {
+                    lines[idx] = updatedLine
+                    return AiErrorFixResult(
+                        lineNumber = primaryLine,
+                        explanation = if (language == AiExplanationLanguage.BENGALI) {
+                            "C ল্যাঙ্গুয়েজ case-sensitive, তাই `$typeName`-এর বদলে ছোট হাতের `$fixedType` লিখতে হয়। লাইন $primaryLine ঠিক করে দেওয়া হয়েছে।"
+                        } else {
+                            "C is case-sensitive, so `$typeName` must be written as `$fixedType`. Fixed line $primaryLine."
+                        },
+                        fixedLine = updatedLine,
+                        fixedCode = lines.joinToString("\n"),
+                        isOfflineFix = true
+                    )
+                }
+            }
+        }
+
+        // 5. Undefined reference to 'main' (user wrote Main() or mian())
+        if (gccErrorOutput.contains("undefined reference to `main'") ||
+            gccErrorOutput.contains("undefined reference to 'main'")
+        ) {
+            val mainTypoIdx = lines.indexOfFirst { Regex("""\b(Main|MAIN|mian)\s*\(""").containsMatchIn(it) }
+            if (mainTypoIdx >= 0) {
+                val updated = lines[mainTypoIdx].replace(Regex("""\b(Main|MAIN|mian)\s*\("""), "main(")
+                lines[mainTypoIdx] = updated
+                return AiErrorFixResult(
+                    lineNumber = mainTypoIdx + 1,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "C প্রোগ্রামের এন্ট্রি ফাংশনের নাম সবসময় ছোট হাতের `main()` হতে হয়। লাইন ${mainTypoIdx + 1}-এ এটা ঠিক করে `main()` করা হয়েছে।"
+                    } else {
+                        "Every C program's entry function must be spelled lowercase `main()`. Fixed line ${mainTypoIdx + 1}."
+                    },
+                    fixedLine = updated,
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+        }
+
+        // 6. Missing #include header for standard C library functions (printf, sqrt, strlen, etc.)
         val implicitMatch = implicitFnRegex.find(msg) ?: implicitFnRegex.find(gccErrorOutput)
         if (implicitMatch != null) {
             val fnName = implicitMatch.groupValues[1]
@@ -143,7 +312,6 @@ object OfflineCFixer {
                     isOfflineFix = true
                 )
             }
-            // Common typo in function call (e.g., pritnf -> printf)
             val correctedTypo = commonTypos[fnName.lowercase()]
             if (correctedTypo != null) {
                 val idx = primaryLine - 1
@@ -165,14 +333,60 @@ object OfflineCFixer {
             }
         }
 
-        // 3. Undeclared identifier (typo, bool/true/false, stray accidental word like 'h', or missing int declaration)
+        // 7. Missing '&' inside scanf("%d", varName)
+        if (scanfMissingAmpRegex.containsMatchIn(gccErrorOutput) && lines[primaryLine - 1].contains("scanf")) {
+            val idx = primaryLine - 1
+            val line = lines[idx]
+            val fixed = line.replace(Regex("""(scanf\s*\(\s*"[^"]*"\s*,\s*)([A-Za-z_][A-Za-z0-9_]*)"""), "$1&$2")
+            if (fixed != line) {
+                lines[idx] = fixed
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "`scanf()`-এ ভেরিয়েবলের মেমোরি ঠিকানা পাঠাতে ভেরিয়েবলের আগে `&` দিতে হয়। লাইন $primaryLine-এ `&` যোগ করে দেওয়া হয়েছে।"
+                    } else {
+                        "`scanf()` needs the address-of operator `&` before the variable name. Added `&` on line $primaryLine."
+                    },
+                    fixedLine = fixed,
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+        }
+
+        // 8. Redeclaration of existing variable (e.g., `int x = 5;` twice -> `x = 5;`)
+        val redeclMatch = redeclarationRegex.find(msg)
+        if (redeclMatch != null) {
+            val varName = redeclMatch.groupValues[1]
+            val idx = primaryLine - 1
+            val original = lines[idx]
+            val updated = original.replaceFirst(
+                Regex("""^(\s*)(?:int|float|double|char|long|short|bool)\s+(${Regex.escape(varName)}\s*=)"""),
+                "$1$2"
+            )
+            if (updated != original) {
+                lines[idx] = updated
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "`$varName` ভেরিয়েবলটি আগে একবার declare করা আছে, তাই লাইন $primaryLine-এ আবার টাইপ লেখা যাবে না। বাড়তি টাইপটা সরিয়ে দেওয়া হয়েছে।"
+                    } else {
+                        "Variable `$varName` was already declared earlier, so you shouldn't repeat its type on line $primaryLine. Removed the duplicate type."
+                    },
+                    fixedLine = updated,
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+        }
+
+        // 9. Undeclared identifier (typo, bool/true/false, stray accidental word like 'h', or missing int declaration)
         val undeclaredMatch = undeclaredRegex.find(msg)
         if (undeclaredMatch != null) {
             val ident = undeclaredMatch.groupValues[1]
             val idx = primaryLine - 1
             val currentLine = lines[idx]
 
-            // 3a. bool / true / false missing <stdbool.h>
             if ((ident == "bool" || ident == "true" || ident == "false") && !code.contains("<stdbool.h>")) {
                 val includeLine = "#include <stdbool.h>"
                 return AiErrorFixResult(
@@ -188,7 +402,6 @@ object OfflineCFixer {
                 )
             }
 
-            // 3b. Common keyword/function typo (e.g., print -> printf, scnaf -> scanf, retrun -> return)
             val typoFix = commonTypos[ident.lowercase()]
             if (typoFix != null) {
                 val updatedLine = currentLine.replaceFirst(Regex("""\b${Regex.escape(ident)}\b"""), typoFix)
@@ -208,7 +421,6 @@ object OfflineCFixer {
                 }
             }
 
-            // 3c. Stray accidental identifier alone on a line (e.g., user accidentally typed "h" before "}")
             val trimmed = currentLine.trim()
             if (trimmed == ident || trimmed == "$ident;") {
                 lines.removeAt(idx)
@@ -225,7 +437,6 @@ object OfflineCFixer {
                 )
             }
 
-            // 3d. Undeclared simple variable assigned on that line (e.g. `x = 10;` -> `int x = 10;`)
             val assignPattern = Regex("""^(\s*)(${Regex.escape(ident)})\s*=(?!=)""")
             if (assignPattern.containsMatchIn(currentLine)) {
                 val updatedLine = currentLine.replaceFirst(assignPattern, "$1int $2 =")
@@ -244,7 +455,7 @@ object OfflineCFixer {
             }
         }
 
-        // 4. Missing semicolon (`expected ';' before ...`)
+        // 10. Missing semicolon (`expected ';' before ...`)
         if (expectedSemicolonRegex.containsMatchIn(msg)) {
             val semicolonTargetIdx = findSemicolonTargetLine(lines, primaryLine - 1)
             val originalLine = lines[semicolonTargetIdx]
@@ -266,7 +477,7 @@ object OfflineCFixer {
             }
         }
 
-        // 5. Missing terminating quote (`missing terminating " character`)
+        // 11. Missing terminating quote (`missing terminating " character`)
         if (missingQuoteRegex.containsMatchIn(msg)) {
             val idx = primaryLine - 1
             val line = lines[idx]
@@ -298,7 +509,7 @@ object OfflineCFixer {
             }
         }
 
-        // 6. Missing closing parenthesis `)`
+        // 12. Missing closing parenthesis `)` or bracket `]`
         if (expectedCloseParenRegex.containsMatchIn(msg)) {
             val idx = primaryLine - 1
             val line = lines[idx]
@@ -327,7 +538,35 @@ object OfflineCFixer {
             }
         }
 
-        // 7. Missing closing curly brace `}` at end of file/function
+        if (expectedCloseBracketRegex.containsMatchIn(msg)) {
+            val idx = primaryLine - 1
+            val line = lines[idx]
+            val openCount = line.count { it == '[' }
+            val closeCount = line.count { it == ']' }
+            if (openCount > closeCount) {
+                val missing = "]".repeat(openCount - closeCount)
+                val fixedLine = if (line.trimEnd().endsWith(";")) {
+                    val semiPos = line.lastIndexOf(';')
+                    line.substring(0, semiPos) + missing + line.substring(semiPos)
+                } else {
+                    line.trimEnd() + missing
+                }
+                lines[idx] = fixedLine
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "লাইন $primaryLine-এ থার্ড ব্র্যাকেট `]` বন্ধ করা হয়নি। প্রয়োজনীয় `$missing` যোগ করে দেওয়া হয়েছে।"
+                    } else {
+                        "Line $primaryLine is missing a closing bracket `]`. Added `$missing`."
+                    },
+                    fixedLine = fixedLine,
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+        }
+
+        // 13. Missing closing curly brace `}` at end of file/function
         if (expectedCloseBraceRegex.containsMatchIn(msg)) {
             val openBraces = code.count { it == '{' }
             val closeBraces = code.count { it == '}' }
@@ -348,13 +587,12 @@ object OfflineCFixer {
             }
         }
 
-        // Complex error — let Gemini AI handle it!
+        // Complex error — route to Gemini AI
         return null
     }
 
     private fun findSemicolonTargetLine(lines: List<String>, reportedIdx: Int): Int {
         val currentTrim = lines[reportedIdx].trim()
-        // If GCC reported expected ';' before '}', 'return', 'printf', etc., usually the previous non-empty line is missing ';'
         if (reportedIdx > 0 && (currentTrim.startsWith("}") || currentTrim.startsWith("return") || currentTrim.startsWith("else") || currentTrim.endsWith(";"))) {
             var prev = reportedIdx - 1
             while (prev >= 0) {

@@ -209,4 +209,49 @@ class ExampleUnitTest {
         assertTrue(fix != null)
         assertTrue(fix!!.fixedCode.startsWith("#include <stdio.h>"))
     }
+
+    @Test
+    fun `offline fixer removes stray dot before identifier error from line 8`() {
+        val code = "#include <stdio.h>\nint main() {\n    printf(\"Hi\");\n    return 0;\n}\n."
+        val stderr = "main.c:6:1: error: expected identifier or '(' before '.' token"
+        val diags = CompilerRepository.parseGccDiagnostics(stderr)
+
+        val fix = com.example.editor.OfflineCFixer.tryFix(
+            code = code,
+            gccErrorOutput = stderr,
+            diagnostics = diags,
+            focusLine = 6,
+            language = com.example.data.AiExplanationLanguage.ENGLISH
+        )
+        assertTrue(fix != null)
+        assertTrue(fix!!.isOfflineFix)
+        assertEquals(false, fix.fixedCode.lines().any { it.trim() == "." })
+    }
+
+    @Test
+    fun `offline fixer corrects auto capitalized Int type and missing scanf ampersand`() {
+        val capCode = "#include <stdio.h>\nint main() {\n    Int x = 5;\n    return 0;\n}"
+        val capErr = "main.c:3:5: error: unknown type name 'Int'"
+        val capFix = com.example.editor.OfflineCFixer.tryFix(
+            code = capCode,
+            gccErrorOutput = capErr,
+            diagnostics = CompilerRepository.parseGccDiagnostics(capErr),
+            focusLine = 3,
+            language = com.example.data.AiExplanationLanguage.ENGLISH
+        )
+        assertTrue(capFix != null)
+        assertTrue(capFix!!.fixedCode.contains("int x = 5;"))
+
+        val scanfCode = "#include <stdio.h>\nint main() {\n    int n;\n    scanf(\"%d\", n);\n    return 0;\n}"
+        val scanfErr = "main.c:4:13: error: format '%d' expects argument of type 'int *', but argument 2 has type 'int'"
+        val scanfFix = com.example.editor.OfflineCFixer.tryFix(
+            code = scanfCode,
+            gccErrorOutput = scanfErr,
+            diagnostics = CompilerRepository.parseGccDiagnostics(scanfErr),
+            focusLine = 4,
+            language = com.example.data.AiExplanationLanguage.ENGLISH
+        )
+        assertTrue(scanfFix != null)
+        assertTrue(scanfFix!!.fixedCode.contains("scanf(\"%d\", &n);"))
+    }
 }

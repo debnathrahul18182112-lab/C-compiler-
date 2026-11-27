@@ -206,9 +206,13 @@ class AiCodeAssistant {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "AI error fix failed", e)
-            Result.failure(
-                IllegalStateException(e.localizedMessage ?: "Could not reach Gemini AI right now.")
-            )
+            val rawMsg = e.localizedMessage ?: "Could not reach Gemini AI right now."
+            val userMsg = if (rawMsg.contains("App Check", ignoreCase = true)) {
+                "$rawMsg\n\nTip: Sideloaded Debug APKs need a Release build or a registered App Check debug token in Firebase Console. Common C syntax errors are fixed automatically offline."
+            } else {
+                rawMsg
+            }
+            Result.failure(IllegalStateException(userMsg))
         }
     }
 }
