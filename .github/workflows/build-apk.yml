@@ -65,39 +65,43 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Build Release APK
+      - name: Build SHIRSENDU Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: android
           KEY_PASSWORD: android
-        run: gradle :app:assembleRelease --no-daemon
-
-      - name: Prepare versioned APK
-        id: version
         run: |
-          RAW_VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
-          if [[ "$RAW_VER" == v* || "$RAW_VER" == V* ]]; then
-            VER_TAG="$RAW_VER"
-          else
-            VER_TAG="v${RAW_VER}"
-          fi
-          echo "name=$VER_TAG" >> "$GITHUB_OUTPUT"
-          cp app/build/outputs/apk/release/app-release.apk "C-Studio-${VER_TAG}.apk"
+          gradle :app:assembleRelease -PoverrideVersionName="v-2.0.0.1-SHIRSENDU" --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "C-Studio-v-2.0.0.1-SHIRSENDU.apk"
 
-      - name: Upload C-Studio APK Artifact
+      - name: Build SHUVADIP Release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: android
+          KEY_PASSWORD: android
+        run: |
+          gradle :app:assembleRelease -PoverrideVersionName="v-2.0.0.1-SHUVADIP" --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "C-Studio-v-2.0.0.1-SHUVADIP.apk"
+
+      - name: Upload C-Studio Friend Edition APKs
         uses: actions/upload-artifact@v4
         with:
-          name: C-Studio-${{ steps.version.outputs.name }}-APK
-          path: C-Studio-${{ steps.version.outputs.name }}.apk
+          name: C-Studio-v-2.0.0.1-Friend-Editions-APKs
+          path: |
+            C-Studio-v-2.0.0.1-SHIRSENDU.apk
+            C-Studio-v-2.0.0.1-SHUVADIP.apk
           if-no-files-found: error
 
-      - name: Publish Versioned Direct Download Release
+      - name: Publish Separate Friend Edition APKs Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VER_TAG="${{ steps.version.outputs.name }}"
-          TAG="${VER_TAG}-b${{ github.run_number }}"
-          gh release create "$TAG" "C-Studio-${VER_TAG}.apk" \
-            --title "C-Studio ${VER_TAG} (Build #${{ github.run_number }})" \
-            --notes "C-Studio ${VER_TAG} (Developed by Rahul Debnath). Uninstall older version first, then install C-Studio-${VER_TAG}.apk." \
+          TAG="v-2.0.0.1-friends-b${{ github.run_number }}"
+          gh release create "$TAG" \
+            "C-Studio-v-2.0.0.1-SHIRSENDU.apk" \
+            "C-Studio-v-2.0.0.1-SHUVADIP.apk" \
+            --title "C-Studio v-2.0.0.1 — SHIRSENDU & SHUVADIP Editions (Build #${{ github.run_number }})" \
+            --notes "Two separate personalized C-Studio APKs (Developed by Rahul Debnath):
+          - C-Studio-v-2.0.0.1-SHIRSENDU.apk (Version: v-2.0.0.1-SHIRSENDU)
+          - C-Studio-v-2.0.0.1-SHUVADIP.apk (Version: v-2.0.0.1-SHUVADIP)" \
             --latest

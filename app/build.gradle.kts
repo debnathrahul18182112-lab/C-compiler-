@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.cstudio.rdvnkx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 9
-    versionName = "v-1.4.1.3-special-edition"
+    versionCode = 10
+    versionName = providers.gradleProperty("overrideVersionName").orNull ?: "v-1.4.1.3-special-edition"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

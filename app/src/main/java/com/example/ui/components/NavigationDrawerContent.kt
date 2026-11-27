@@ -306,13 +306,12 @@ fun NavigationDrawerContent(
 
             // Pinned Drawer Footer
             HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ElevatedChrome)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = stringResource(R.string.developed_by_credit),
