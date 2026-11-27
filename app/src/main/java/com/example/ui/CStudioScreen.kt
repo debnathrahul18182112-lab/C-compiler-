@@ -273,7 +273,7 @@ fun CStudioScreen(
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "by Rahul Debnath",
+                                    text = com.example.BuildConfig.HEADER_SUBTITLE,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = ElectricCyan
                                 )

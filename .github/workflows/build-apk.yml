@@ -71,7 +71,7 @@ jobs:
           STORE_PASSWORD: android
           KEY_PASSWORD: android
         run: |
-          gradle :app:assembleRelease -PoverrideVersionName="v-2.0.0.1-SHIRSENDU" --no-daemon
+          gradle :app:assembleRelease -PoverrideVersionName="v-2.0.0.1-SHIRSENDU" -PoverrideHeaderSubtitle="by SHIRSENDU" --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "C-Studio-v-2.0.0.1-SHIRSENDU.apk"
 
       - name: Build SHUVADIP Release APK
@@ -80,7 +80,7 @@ jobs:
           STORE_PASSWORD: android
           KEY_PASSWORD: android
         run: |
-          gradle :app:assembleRelease -PoverrideVersionName="v-2.0.0.1-SHUVADIP" --no-daemon
+          gradle :app:assembleRelease -PoverrideVersionName="v-2.0.0.1-SHUVADIP" -PoverrideHeaderSubtitle="by SHUVADIP" --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "C-Studio-v-2.0.0.1-SHUVADIP.apk"
 
       - name: Upload C-Studio Friend Edition APKs

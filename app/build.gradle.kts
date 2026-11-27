@@ -18,6 +18,8 @@ android {
     targetSdk = 36
     versionCode = 10
     versionName = providers.gradleProperty("overrideVersionName").orNull ?: "v-1.4.1.3-special-edition"
+    val headerSubtitle = providers.gradleProperty("overrideHeaderSubtitle").orNull ?: "by Rahul Debnath"
+    buildConfigField("String", "HEADER_SUBTITLE", "\"$headerSubtitle\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
