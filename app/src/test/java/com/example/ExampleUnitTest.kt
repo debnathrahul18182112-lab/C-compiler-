@@ -254,4 +254,32 @@ class ExampleUnitTest {
         assertTrue(scanfFix != null)
         assertTrue(scanfFix!!.fixedCode.contains("scanf(\"%d\", &n);"))
     }
+
+    @Test
+    fun `offline fixer handles expected equals comma semicolon asm or attribute at end of input`() {
+        val strayWordCode = "#include <stdio.h>\nint main() {\n    printf(\"Hi\");\n    return 0;\n}\nabc"
+        val strayErr = "main.c:6:1: error: expected '=', ',', ';', 'asm' or '__attribute__' at end of input"
+        val strayFix = com.example.editor.OfflineCFixer.tryFix(
+            code = strayWordCode,
+            gccErrorOutput = strayErr,
+            diagnostics = CompilerRepository.parseGccDiagnostics(strayErr),
+            focusLine = 6,
+            language = com.example.data.AiExplanationLanguage.ENGLISH
+        )
+        assertTrue(strayFix != null)
+        assertTrue(strayFix!!.isOfflineFix)
+        assertEquals(false, strayFix.fixedCode.lines().any { it.trim() == "abc" })
+
+        val missingSemiDeclCode = "#include <stdio.h>\nint main() {\n    return 0;\n}\nint g"
+        val declErr = "main.c:5:5: error: expected '=', ',', ';', 'asm' or '__attribute__' at end of input"
+        val declFix = com.example.editor.OfflineCFixer.tryFix(
+            code = missingSemiDeclCode,
+            gccErrorOutput = declErr,
+            diagnostics = CompilerRepository.parseGccDiagnostics(declErr),
+            focusLine = 5,
+            language = com.example.data.AiExplanationLanguage.BENGALI
+        )
+        assertTrue(declFix != null)
+        assertTrue(declFix!!.fixedCode.contains("int g;"))
+    }
 }

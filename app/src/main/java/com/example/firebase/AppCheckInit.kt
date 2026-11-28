@@ -17,6 +17,10 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+@Volatile
+var appCheckStatusSummary: String = "Not initialized"
+    private set
+
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         if (FirebaseApp.getApps(context).isEmpty()) {
@@ -24,6 +28,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
 
         if (FirebaseApp.getApps(context).isEmpty()) {
+            appCheckStatusSummary = "FirebaseApp missing (google-services.json not bundled)"
             Log.e(TAG, "FirebaseApp could not be initialized: app/google-services.json was missing from this build.")
             return
         }
@@ -42,8 +47,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
                 Log.d(TAG, "App Check debug secret configured successfully.")
+                appCheckStatusSummary = "Debug build (intent token configured)"
             } else {
                 Log.w(TAG, "No debug token found in Intent extra.")
+                appCheckStatusSummary = "Debug build (no registered debug token)"
             }
 
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
@@ -62,15 +69,19 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                     )
+                    appCheckStatusSummary = "Release build (reCAPTCHA provider installed)"
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
                 } else {
+                    appCheckStatusSummary = "Release build (recaptcha_site_key is blank)"
                     Log.e(TAG, "recaptcha_site_key resource string is blank.")
                 }
             } else {
+                appCheckStatusSummary = "Release build (recaptcha_site_key resource missing)"
                 Log.e(TAG, "recaptcha_site_key string resource not found in package.")
             }
         }
     } catch (e: Exception) {
+        appCheckStatusSummary = "App Check init error: ${e.localizedMessage ?: e.javaClass.simpleName}"
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
 }

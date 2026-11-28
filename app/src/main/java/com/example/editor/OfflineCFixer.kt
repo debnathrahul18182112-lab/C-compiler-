@@ -107,6 +107,7 @@ object OfflineCFixer {
     )
     private val strayCharRegex = Regex("""stray\s+['‘`]([^'’`]+)['’`]\s+in program""")
     private val expectedSemicolonRegex = Regex("""expected\s+['‘`];['’`]|expected\s+['‘`],['’`]\s+or\s+['‘`];['’`]""")
+    private val expectedDeclEndRegex = Regex("""expected\s+['‘`]=['’`],\s*['‘`],['’`],\s*['‘`];['’`],\s*['‘`]asm['’`]\s+or\s+['‘`]__attribute__['’`]""")
     private val expectedCloseParenRegex = Regex("""expected\s+['‘`]\)['’`]""")
     private val expectedCloseBracketRegex = Regex("""expected\s+['‘`]\]['’`]""")
     private val expectedCloseBraceRegex = Regex("""expected\s+['‘`]\}['’`]|at end of input""")
@@ -584,6 +585,88 @@ object OfflineCFixer {
                     fixedCode = lines.joinToString("\n"),
                     isOfflineFix = true
                 )
+            }
+        }
+
+        // 14. Top-level declaration / EOF syntax error (`expected '=', ',', ';', 'asm' or '__attribute__' at end of input / before ...`)
+        if (expectedDeclEndRegex.containsMatchIn(msg)) {
+            val openBraces = code.count { it == '{' }
+            val closeBraces = code.count { it == '}' }
+            if (openBraces > closeBraces) {
+                val missingCount = openBraces - closeBraces
+                repeat(missingCount) { lines.add("}") }
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "তোমার কোডে $missingCount টি ক্লোজিং কার্লি ব্রেস ('}') বাদ পড়েছে। শেষে '}' যোগ করে ব্লকটা বন্ধ করে দেওয়া হয়েছে।"
+                    } else {
+                        "Your code is missing $missingCount closing curly brace(s) '}'. Added the missing '}' at the end."
+                    },
+                    fixedLine = "}",
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+
+            // Find the offending non-blank line at or just before primaryLine
+            var targetIdx = (primaryLine - 1).coerceIn(0, lines.lastIndex)
+            while (targetIdx > 0 && lines[targetIdx].substringBefore("//").isBlank()) {
+                targetIdx--
+            }
+            val rawLine = lines[targetIdx]
+            val trimmed = rawLine.substringBefore("//").trim()
+            val targetLineNo = targetIdx + 1
+
+            // Case 14a: Missing () on main header (e.g. `int main` without `()`)
+            if (Regex("""^(?:int|void)\s+main\s*$""").matches(trimmed)) {
+                val fixed = "$trimmed() {\n    return 0;\n}"
+                lines[targetIdx] = fixed
+                return AiErrorFixResult(
+                    lineNumber = targetLineNo,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "লাইন $targetLineNo-এ main ফাংশনের পরে '()' আর '{ }' বাদ পড়ে গেছে। ওটা ঠিক করে দেওয়া হয়েছে।"
+                    } else {
+                        "Line $targetLineNo is missing '()' and a function body '{ }' after main. Added them cleanly."
+                    },
+                    fixedLine = "$trimmed() {",
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+
+            // Case 14b: Single stray identifier / junk word outside braces (e.g., accidental word after `}`)
+            if (Regex("""^[A-Za-z_][A-Za-z0-9_]*$""").matches(trimmed)) {
+                lines.removeAt(targetIdx)
+                return AiErrorFixResult(
+                    lineNumber = targetLineNo,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "লাইন $targetLineNo-এ ফাংশনের বাইরে ভুল করে অতিরিক্ত '$trimmed' লেখা হয়ে গেছে, যা বৈধ C ডিক্লারেশন নয়। অপ্রয়োজনীয় লাইনটা সরিয়ে দেওয়া হয়েছে।"
+                    } else {
+                        "Line $targetLineNo has a stray incomplete token '$trimmed' outside a function block. Removed the stray line."
+                    },
+                    fixedLine = "// Removed stray '$trimmed' from line $targetLineNo",
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+
+            // Case 14c: Incomplete declaration missing trailing semicolon (e.g., `int x` at top level)
+            if (trimmed.isNotEmpty() && !trimmed.startsWith("#") && !trimmed.endsWith(";") && !trimmed.endsWith("}") && !trimmed.endsWith("{")) {
+                val fixed = appendSemicolonBeforeComment(rawLine)
+                if (fixed != rawLine) {
+                    lines[targetIdx] = fixed
+                    return AiErrorFixResult(
+                        lineNumber = targetLineNo,
+                        explanation = if (language == AiExplanationLanguage.BENGALI) {
+                            "লাইন $targetLineNo-এ ডিক্লারেশনের শেষে সেমিকোলন (;) বাদ পড়েছে। শেষে ';' যোগ করে দেওয়া হয়েছে।"
+                        } else {
+                            "Line $targetLineNo is missing a semicolon (;) at the end of the declaration. Added ';'."
+                        },
+                        fixedLine = fixed,
+                        fixedCode = lines.joinToString("\n"),
+                        isOfflineFix = true
+                    )
+                }
             }
         }
 
