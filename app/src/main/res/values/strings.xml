@@ -96,4 +96,17 @@
     <string name="ai_fixer_suggested_code_label">SUGGESTED FIX</string>
     <string name="ai_fixer_undo_hint">Your previous code is saved in Undo history.</string>
     <string name="msg_ai_fix_applied">Applied AI fix for Line %1$d (tap Undo to revert)</string>
+
+    <!-- In-App Auto-Update Checker -->
+    <string name="action_check_updates">Check for Updates</string>
+    <string name="update_checking_subtitle">Checking GitHub Releases…</string>
+    <string name="update_ready_subtitle">Update %1$s available</string>
+    <string name="update_default_subtitle">Direct APK in-place updates</string>
+    <string name="update_available_title">Update Available</string>
+    <string name="update_version_transition">%1$s → %2$s</string>
+    <string name="update_inplace_hint">Downloads the signed .apk directly from GitHub Releases — install right over this app without uninstalling.</string>
+    <string name="action_later">Later</string>
+    <string name="action_download_update">Download APK</string>
+    <string name="msg_already_up_to_date">You are on the latest version (%1$s)</string>
+    <string name="msg_update_check_failed">Update check failed: %1$s</string>
 </resources>

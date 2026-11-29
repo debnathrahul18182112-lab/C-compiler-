@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SaveAs
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ import com.example.ui.theme.ElevatedChrome
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.ObsidianBase
+import com.example.ui.theme.RunEmerald
 import com.example.ui.theme.TealAccent
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -64,11 +66,14 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun NavigationDrawerContent(
     currentFileName: String,
+    isCheckingUpdates: Boolean,
+    availableUpdateVersion: String?,
     onSelectTemplate: (CCodeTemplate) -> Unit,
     onSaveExportFile: () -> Unit,
     onOpenFile: () -> Unit,
     onCopyCode: () -> Unit,
     onClearEditor: () -> Unit,
+    onCheckForUpdates: () -> Unit,
     onOpenAboutDeveloper: () -> Unit
 ) {
     ModalDrawerSheet(
@@ -278,6 +283,48 @@ fun NavigationDrawerContent(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 DrawerSectionLabel(text = stringResource(R.string.drawer_section_info))
+
+                NavigationDrawerItem(
+                    label = {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.action_check_updates),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary
+                            )
+                            val updateSubtitle = when {
+                                isCheckingUpdates -> stringResource(R.string.update_checking_subtitle)
+                                availableUpdateVersion != null -> {
+                                    val ver = if (availableUpdateVersion.startsWith("v", ignoreCase = true)) {
+                                        availableUpdateVersion
+                                    } else {
+                                        "v$availableUpdateVersion"
+                                    }
+                                    stringResource(R.string.update_ready_subtitle, ver)
+                                }
+                                else -> stringResource(R.string.update_default_subtitle)
+                            }
+                            Text(
+                                text = updateSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (availableUpdateVersion != null) RunEmerald else TextMuted
+                            )
+                        }
+                    },
+                    icon = {
+                        Icon(
+                            Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = if (availableUpdateVersion != null) RunEmerald else ElectricCyan
+                        )
+                    },
+                    selected = false,
+                    onClick = onCheckForUpdates,
+                    colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_check_updates_button")
+                )
 
                 NavigationDrawerItem(
                     label = {

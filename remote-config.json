@@ -1,0 +1,7 @@
+{
+  "latestVersionCode": 14,
+  "latestVersionName": "1.5.1",
+  "apkUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-v1.5.1.apk",
+  "releasePageUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest",
+  "releaseNotes": "Seamless in-place APK updates, pixel-aligned editor line numbers, improved offline C fixer, and built-in auto-update checker."
+}

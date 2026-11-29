@@ -3,6 +3,7 @@ package com.example.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -89,6 +90,7 @@ import com.example.data.CompilerResult
 import com.example.editor.CEditorHelper
 import com.example.ui.components.AboutDeveloperDialog
 import com.example.ui.components.AiErrorFixSheet
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.ClearEditorConfirmDialog
 import com.example.ui.components.CodeEditorPane
 import com.example.ui.components.NavigationDrawerContent
@@ -206,6 +208,8 @@ fun CStudioScreen(
             drawerContent = {
                 NavigationDrawerContent(
                     currentFileName = uiState.fileName,
+                    isCheckingUpdates = uiState.isCheckingUpdates,
+                    availableUpdateVersion = uiState.availableUpdate?.latestVersionName,
                     onSelectTemplate = { template ->
                         scope.launch { drawerState.close() }
                         viewModel.loadTemplate(template)
@@ -225,6 +229,10 @@ fun CStudioScreen(
                     onClearEditor = {
                         scope.launch { drawerState.close() }
                         viewModel.requestClearEditor()
+                    },
+                    onCheckForUpdates = {
+                        scope.launch { drawerState.close() }
+                        viewModel.checkForUpdates(userInitiated = true)
                     },
                     onOpenAboutDeveloper = {
                         scope.launch { drawerState.close() }
@@ -662,6 +670,25 @@ fun CStudioScreen(
         }
 
         // Dialogs & Sheets
+        if (uiState.showUpdateDialog && uiState.availableUpdate != null) {
+            val updateInfo = uiState.availableUpdate!!
+            AppUpdateDialog(
+                updateInfo = updateInfo,
+                onDownloadUpdate = {
+                    viewModel.dismissUpdateDialog()
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo.apkUrl))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }.onFailure {
+                        viewModel.showSnackbar("Open link in browser: ${updateInfo.releasePageUrl}")
+                    }
+                },
+                onDismiss = viewModel::dismissUpdateDialog
+            )
+        }
+
         if (uiState.showAboutDialog) {
             AboutDeveloperDialog(onDismiss = viewModel::dismissAboutDialog)
         }

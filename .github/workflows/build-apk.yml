@@ -1,30 +1,32 @@
-name: Build C-Studio APK
+name: Build C-Studio Direct APK
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+  schedule:
+    # Keep the cached release signing keystore alive so it never expires (every 5 days)
+    - cron: '0 4 */5 * *'
 
 permissions:
   contents: write
 
 jobs:
-  build-apk:
-    name: Build ${{ matrix.version }}
+  keep-keystore-cache-alive:
+    name: Keep Keystore Cache Alive
+    if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - friend: Rahul Debnath
-            version: v-1.5.0-special-edition
-            subtitle: by Rahul Debnath
-          - friend: SHIRSENDU
-            version: v-2.0.0.3-SHIRSENDU
-            subtitle: by SHIRSENDU
-          - friend: SHUVADIP
-            version: v-2.0.0.3-SHUVADIP
-            subtitle: by SHUVADIP
+    steps:
+      - name: Refresh cached signing keystore TTL
+        uses: actions/cache/restore@v4
+        with:
+          path: .keystore-cache
+          key: cstudio-release-keystore-v1
+
+  build-apk:
+    name: Build & Publish Direct Release APK
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -36,27 +38,56 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Restore consistent signing keystore for Release APK
+      - name: Restore cached signing keystore
+        uses: actions/cache@v4
+        with:
+          path: .keystore-cache
+          key: cstudio-release-keystore-v1
+
+      - name: Prepare permanent release signing keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          mkdir -p .keystore-cache
+          KEYSTORE_FILE="${{ github.workspace }}/.keystore-cache/upload-key.jks"
+          STORE_PASS="${SECRET_STORE_PASSWORD:-android}"
+          KEY_PASS="${SECRET_KEY_PASSWORD:-android}"
+
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+            echo "Using permanent signing keystore from secrets.KEYSTORE_BASE64."
+          elif [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > /tmp/source_debug.keystore
+            rm -f "$KEYSTORE_FILE"
+            keytool -importkeystore \
+              -srckeystore /tmp/source_debug.keystore -srcstorepass android -srcalias androiddebugkey -srckeypass android \
+              -destkeystore "$KEYSTORE_FILE" -deststoretype PKCS12 -deststorepass "$STORE_PASS" -destalias upload -destkeypass "$KEY_PASS" -noprompt
+            rm -f /tmp/source_debug.keystore
+            echo "Using permanent signing keystore imported from debug.keystore.base64 (seamless in-place updates enabled)."
+          elif [ -f "$KEYSTORE_FILE" ]; then
+            echo "Reusing cached PKCS12 signing keystore from .keystore-cache/upload-key.jks."
+          else
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
+              -storepass "$STORE_PASS" \
+              -alias upload \
+              -keypass "$KEY_PASS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=C-Studio Release,O=Rahul Debnath,C=IN"
+            echo "Bootstrapped new permanent PKCS12 signing keystore at .keystore-cache/upload-key.jks."
           fi
-          rm -f my-upload-key.jks
-          keytool -importkeystore \
-            -srckeystore debug.keystore -srcstorepass android -srcalias androiddebugkey -srckeypass android \
-            -destkeystore my-upload-key.jks -deststorepass android -destalias upload -destkeypass android -noprompt
+
+          echo "keystore_path=$KEYSTORE_FILE" >> "$GITHUB_OUTPUT"
+          echo "::add-mask::$STORE_PASS"
+          echo "::add-mask::$KEY_PASS"
+          echo "store_password=$STORE_PASS" >> "$GITHUB_OUTPUT"
+          echo "key_password=$KEY_PASS" >> "$GITHUB_OUTPUT"
 
       - name: Restore google-services.json from GitHub Secret if missing
         env:
@@ -82,8 +113,6 @@ jobs:
           </resources>
           EOF
             echo "Restored app/src/main/res/values/firebase_applet_config.xml for Release App Check."
-          else
-            echo "app/src/main/res/values/firebase_applet_config.xml already present."
           fi
 
       - name: Accept Android SDK licenses
@@ -94,31 +123,43 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Build ${{ matrix.friend }} Release APK
-        env:
-          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: android
-          KEY_PASSWORD: android
+      - name: Read app version metadata
+        id: ver
         run: |
-          gradle :app:assembleRelease \
-            -PoverrideVersionName="${{ matrix.version }}" \
-            -PoverrideHeaderSubtitle="${{ matrix.subtitle }}" \
-            --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk "C-Studio-${{ matrix.version }}.apk"
-          ls -lh "C-Studio-${{ matrix.version }}.apk"
+          RAW_VER=$(grep -oP 'versionName\s*=.*"\K[^"]+(?="\s*$)' app/build.gradle.kts | head -n1)
+          VER_CLEAN="${RAW_VER#v}"
+          VER_CLEAN="${VER_CLEAN#-}"
+          VER_CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts | head -n1)
+          APK_NAME="C-Studio-v${VER_CLEAN}.apk"
+          echo "version=$VER_CLEAN" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VER_CODE" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "Building $APK_NAME (versionCode=$VER_CODE)"
 
-      - name: Upload ${{ matrix.friend }} APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: C-Studio-${{ matrix.version }}-APK
-          path: C-Studio-${{ matrix.version }}.apk
-          if-no-files-found: error
+      - name: Build signed Release APK
+        env:
+          KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
+        run: |
+          gradle :app:assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "${{ steps.ver.outputs.apk_name }}"
+          ls -lh "${{ steps.ver.outputs.apk_name }}"
 
-      - name: Publish ${{ matrix.friend }} Direct Download Release
+      - name: Publish direct .apk to GitHub Releases (NO ZIP)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ matrix.version }}-b${{ github.run_number }}"
-          gh release create "$TAG" "C-Studio-${{ matrix.version }}.apk" \
-            --title "C-Studio ${{ matrix.version }} (Build #${{ github.run_number }})" \
-            --notes "Personalized C-Studio APK for ${{ matrix.friend }} (Developed by Rahul Debnath). Download C-Studio-${{ matrix.version }}.apk below."
+          TAG="v${{ steps.ver.outputs.version }}"
+          APK_NAME="${{ steps.ver.outputs.apk_name }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" --clobber
+            gh release edit "$TAG" --latest \
+              --title "C-Studio v${{ steps.ver.outputs.version }} (Build #${{ github.run_number }})" \
+              --notes "Direct APK download for C-Studio v${{ steps.ver.outputs.version }} (versionCode ${{ steps.ver.outputs.version_code }}). Signed with permanent release key for seamless in-place updates (no uninstall needed)."
+          else
+            gh release create "$TAG" "$APK_NAME" \
+              --latest \
+              --title "C-Studio v${{ steps.ver.outputs.version }} (Build #${{ github.run_number }})" \
+              --notes "Direct APK download for C-Studio v${{ steps.ver.outputs.version }} (versionCode ${{ steps.ver.outputs.version_code }}). Signed with permanent release key for seamless in-place updates (no uninstall needed)."
+          fi

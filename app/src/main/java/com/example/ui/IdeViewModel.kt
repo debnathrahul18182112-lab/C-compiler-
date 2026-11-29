@@ -5,10 +5,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.AiCodeAssistant
 import com.example.data.AiErrorFixResult
 import com.example.data.AiExplanationLanguage
 import com.example.data.AiFixUiState
+import com.example.data.AppUpdateChecker
+import com.example.data.AppUpdateInfo
 import com.example.data.CCodeTemplate
 import com.example.data.CodeTemplates
 import com.example.data.CompilerDiagnostic
@@ -16,6 +19,7 @@ import com.example.data.CompilerRepository
 import com.example.data.CompilerResult
 import com.example.data.DiagnosticSeverity
 import com.example.data.EditorPreferences
+import com.example.data.UpdateCheckResult
 import com.example.editor.AutocompleteSuggestion
 import com.example.editor.CAutocompleteEngine
 import com.example.editor.CEditorHelper
@@ -80,6 +84,9 @@ data class IdeUiState(
     val showAboutDialog: Boolean = false,
     val showClearConfirmDialog: Boolean = false,
     val showTemplatesSheet: Boolean = false,
+    val availableUpdate: AppUpdateInfo? = null,
+    val showUpdateDialog: Boolean = false,
+    val isCheckingUpdates: Boolean = false,
     val snackbarMessage: String? = null
 )
 
@@ -90,6 +97,7 @@ class IdeViewModel(
     private val compilerRepository = CompilerRepository()
     private val editorPreferences = EditorPreferences(application.applicationContext)
     private val aiCodeAssistant = AiCodeAssistant()
+    private val appUpdateChecker = AppUpdateChecker()
 
     private val _uiState = MutableStateFlow(IdeUiState())
     val uiState: StateFlow<IdeUiState> = _uiState.asStateFlow()
@@ -105,6 +113,7 @@ class IdeViewModel(
     private var runJob: Job? = null
     private var aiAutocompleteJob: Job? = null
     private var aiFixJob: Job? = null
+    private var updateCheckJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -114,7 +123,61 @@ class IdeViewModel(
         viewModelScope.launch {
             delay(1800L)
             _uiState.update { it.copy(showSplash = false) }
+            checkForUpdates(userInitiated = false)
         }
+    }
+
+    fun checkForUpdates(userInitiated: Boolean) {
+        if (_uiState.value.isCheckingUpdates) return
+        updateCheckJob?.cancel()
+        updateCheckJob = viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingUpdates = true) }
+            when (val result = appUpdateChecker.checkForUpdate(BuildConfig.VERSION_CODE)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdates = false,
+                            availableUpdate = result.info,
+                            showUpdateDialog = true
+                        )
+                    }
+                }
+                UpdateCheckResult.UpToDate -> {
+                    val verLabel = if (BuildConfig.VERSION_NAME.startsWith("v", ignoreCase = true)) {
+                        BuildConfig.VERSION_NAME
+                    } else {
+                        "v${BuildConfig.VERSION_NAME}"
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdates = false,
+                            availableUpdate = null,
+                            snackbarMessage = if (userInitiated) {
+                                "You are on the latest version ($verLabel)"
+                            } else {
+                                it.snackbarMessage
+                            }
+                        )
+                    }
+                }
+                is UpdateCheckResult.Failed -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdates = false,
+                            snackbarMessage = if (userInitiated) {
+                                "Update check failed: ${result.message}"
+                            } else {
+                                it.snackbarMessage
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(showUpdateDialog = false) }
     }
 
     fun dismissSplash() {

@@ -282,4 +282,36 @@ class ExampleUnitTest {
         assertTrue(declFix != null)
         assertTrue(declFix!!.fixedCode.contains("int g;"))
     }
+
+    @Test
+    fun `app update checker detects newer versionCode and validates github direct apk url`() {
+        val json = """
+            {
+              "latestVersionCode": 15,
+              "latestVersionName": "1.6.0",
+              "apkUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-v1.6.0.apk",
+              "releaseNotes": "New release"
+            }
+        """.trimIndent()
+
+        val newer = com.example.data.AppUpdateChecker.parseAndEvaluate(json, currentVersionCode = 14)
+        assertTrue(newer is com.example.data.UpdateCheckResult.UpdateAvailable)
+        val info = (newer as com.example.data.UpdateCheckResult.UpdateAvailable).info
+        assertEquals(15, info.latestVersionCode)
+        assertEquals("1.6.0", info.latestVersionName)
+        assertTrue(info.apkUrl.endsWith("C-Studio-v1.6.0.apk"))
+
+        val upToDate = com.example.data.AppUpdateChecker.parseAndEvaluate(json, currentVersionCode = 15)
+        assertEquals(com.example.data.UpdateCheckResult.UpToDate, upToDate)
+
+        val untrustedJson = """
+            {
+              "latestVersionCode": 99,
+              "latestVersionName": "9.9.9",
+              "apkUrl": "https://evil.example.com/fake.apk"
+            }
+        """.trimIndent()
+        val rejected = com.example.data.AppUpdateChecker.parseAndEvaluate(untrustedJson, currentVersionCode = 14)
+        assertTrue(rejected is com.example.data.UpdateCheckResult.Failed)
+    }
 }
