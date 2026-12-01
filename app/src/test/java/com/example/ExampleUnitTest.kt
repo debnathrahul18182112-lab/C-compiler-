@@ -314,4 +314,110 @@ class ExampleUnitTest {
         val rejected = com.example.data.AppUpdateChecker.parseAndEvaluate(untrustedJson, currentVersionCode = 14)
         assertTrue(rejected is com.example.data.UpdateCheckResult.Failed)
     }
+
+    @Test
+    fun `offline fixer removes stray numeric constant 00 after main closing brace`() {
+        val code = """
+            #include <stdio.h>
+
+            int main(void) {
+                printf("Hello, World!\n");
+                printf("Welcome to C-Studio!\n");
+                return 0;
+            }
+            00
+        """.trimIndent()
+        val stderr = "main.c:8:1: error: expected identifier or '(' before numeric constant"
+        val diags = CompilerRepository.parseGccDiagnostics(stderr)
+
+        val enFix = com.example.editor.OfflineCFixer.tryFix(
+            code = code,
+            gccErrorOutput = stderr,
+            diagnostics = diags,
+            focusLine = 8,
+            language = com.example.data.AiExplanationLanguage.ENGLISH
+        )
+        assertTrue(enFix != null)
+        assertEquals(8, enFix!!.lineNumber)
+        assertEquals(false, enFix.fixedCode.lines().any { it.trim() == "00" })
+
+        val bnFix = com.example.editor.OfflineCFixer.tryFix(
+            code = code,
+            gccErrorOutput = stderr,
+            diagnostics = diags,
+            focusLine = 8,
+            language = com.example.data.AiExplanationLanguage.BENGALI
+        )
+        assertTrue(bnFix != null)
+        assertTrue(bnFix!!.explanation.contains("লাইন 8"))
+    }
+
+    @Test
+    fun `offline fallback fixer always produces actionable fix for complex gcc errors`() {
+        val code = """
+            #include <stdio.h>
+            int main(void) {
+                int *p = 12345;
+                printf("%d\n", *p);
+                return 0;
+            }
+        """.trimIndent()
+        val stderr = "main.c:3:14: error: initialization of 'int *' from 'int' makes pointer from integer without a cast"
+        val diags = CompilerRepository.parseGccDiagnostics(stderr)
+
+        val fallback = com.example.editor.OfflineCFixer.buildFallbackFix(
+            code = code,
+            gccErrorOutput = stderr,
+            diagnostics = diags,
+            focusLine = 3,
+            language = com.example.data.AiExplanationLanguage.BENGALI,
+            fallbackNote = "Offline fallback"
+        )
+        assertEquals(3, fallback.lineNumber)
+        assertTrue(fallback.isOfflineFix)
+        assertTrue(fallback.explanation.contains("লাইন 3"))
+        assertTrue(fallback.fixedCode.isNotBlank())
+    }
+
+    @Test
+    fun `app update checker supports remote json schema and github releases api fallback`() {
+        val remoteJson = """
+            {
+              "latestVersion": "1.6.0",
+              "latestVersionCode": 15,
+              "downloadUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-v1.6.0.apk",
+              "releaseNotes": "Fixed AI Error Fixer"
+            }
+        """.trimIndent()
+
+        val result = com.example.data.AppUpdateChecker.parseAndEvaluate(remoteJson, currentVersionCode = 14)
+        assertTrue(result is com.example.data.UpdateCheckResult.UpdateAvailable)
+        val info = (result as com.example.data.UpdateCheckResult.UpdateAvailable).info
+        assertEquals("1.6.0", info.latestVersionName)
+        assertEquals(15, info.latestVersionCode)
+
+        val ghApiJson = """
+            {
+              "tag_name": "v1.6.0",
+              "html_url": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/tag/v1.6.0",
+              "body": "Direct APK (versionCode 15) with AI Error Fixer fix.",
+              "assets": [
+                {
+                  "name": "C-Studio-v1.6.0.apk",
+                  "browser_download_url": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/download/v1.6.0/C-Studio-v1.6.0.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val apiResult = com.example.data.AppUpdateChecker.parseGitHubReleaseApi(
+            rawJson = ghApiJson,
+            currentVersionCode = 14,
+            currentVersionName = "1.5.1"
+        )
+        assertTrue(apiResult is com.example.data.UpdateCheckResult.UpdateAvailable)
+        val apiInfo = (apiResult as com.example.data.UpdateCheckResult.UpdateAvailable).info
+        assertEquals(15, apiInfo.latestVersionCode)
+        assertTrue(apiInfo.apkUrl.endsWith("C-Studio-v1.6.0.apk"))
+    }
 }

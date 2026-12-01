@@ -44,11 +44,11 @@ jobs:
           path: .keystore-cache
           key: cstudio-release-keystore-v1
 
-      - name: Prepare permanent release signing keystore
+      - name: Prepare permanent release signing keystore (zero secrets required)
         id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           mkdir -p .keystore-cache
@@ -89,32 +89,6 @@ jobs:
           echo "store_password=$STORE_PASS" >> "$GITHUB_OUTPUT"
           echo "key_password=$KEY_PASS" >> "$GITHUB_OUTPUT"
 
-      - name: Restore google-services.json from GitHub Secret if missing
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ ! -f app/google-services.json ]; then
-            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-              printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-              echo "Restored app/google-services.json from GitHub Secret."
-            else
-              echo "::warning::app/google-services.json is missing! Add it as GOOGLE_SERVICES_JSON in GitHub Actions Secrets so Firebase Gemini AI initializes."
-            fi
-          fi
-
-      - name: Ensure firebase_applet_config.xml exists for Release App Check
-        run: |
-          if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
-            mkdir -p app/src/main/res/values
-            cat << 'EOF' > app/src/main/res/values/firebase_applet_config.xml
-          <?xml version="1.0" encoding="utf-8" standalone="no"?>
-          <resources>
-              <string name="recaptcha_site_key" translatable="false">6LfomDQuAAAAAGX4WvoC_6zZEwmC-1veg5lJtXoF</string>
-          </resources>
-          EOF
-            echo "Restored app/src/main/res/values/firebase_applet_config.xml for Release App Check."
-          fi
-
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
@@ -136,13 +110,17 @@ jobs:
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
           echo "Building $APK_NAME (versionCode=$VER_CODE)"
 
-      - name: Build signed Release APK
+      - name: Build R8-minified signed Release APK
         env:
           KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
           KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
         run: |
-          gradle :app:assembleRelease --no-daemon
+          if [ -x ./gradlew ]; then
+            ./gradlew :app:assembleRelease --no-daemon
+          else
+            gradle :app:assembleRelease --no-daemon
+          fi
           cp app/build/outputs/apk/release/app-release.apk "${{ steps.ver.outputs.apk_name }}"
           ls -lh "${{ steps.ver.outputs.apk_name }}"
 
@@ -152,14 +130,15 @@ jobs:
         run: |
           TAG="v${{ steps.ver.outputs.version }}"
           APK_NAME="${{ steps.ver.outputs.apk_name }}"
+          RELEASE_NOTES="Direct APK download for C-Studio v${{ steps.ver.outputs.version }} (versionCode ${{ steps.ver.outputs.version_code }}). Fixed AI Error Fixer for sideloaded APKs (removed Firebase App Check, added optional Gemini API key in Settings + guaranteed Offline C Fixer fallback) and enabled R8 release shrinking. Signed with permanent release key for seamless in-place updates (no uninstall needed)."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_NAME" --clobber
             gh release edit "$TAG" --latest \
               --title "C-Studio v${{ steps.ver.outputs.version }} (Build #${{ github.run_number }})" \
-              --notes "Direct APK download for C-Studio v${{ steps.ver.outputs.version }} (versionCode ${{ steps.ver.outputs.version_code }}). Signed with permanent release key for seamless in-place updates (no uninstall needed)."
+              --notes "$RELEASE_NOTES"
           else
             gh release create "$TAG" "$APK_NAME" \
               --latest \
               --title "C-Studio v${{ steps.ver.outputs.version }} (Build #${{ github.run_number }})" \
-              --notes "Direct APK download for C-Studio v${{ steps.ver.outputs.version }} (versionCode ${{ steps.ver.outputs.version_code }}). Signed with permanent release key for seamless in-place updates (no uninstall needed)."
+              --notes "$RELEASE_NOTES"
           fi

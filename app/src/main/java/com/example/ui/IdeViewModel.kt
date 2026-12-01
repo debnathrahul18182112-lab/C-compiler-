@@ -84,6 +84,8 @@ data class IdeUiState(
     val showAboutDialog: Boolean = false,
     val showClearConfirmDialog: Boolean = false,
     val showTemplatesSheet: Boolean = false,
+    val showSettingsSheet: Boolean = false,
+    val geminiApiKey: String = "",
     val availableUpdate: AppUpdateInfo? = null,
     val showUpdateDialog: Boolean = false,
     val isCheckingUpdates: Boolean = false,
@@ -118,7 +120,12 @@ class IdeViewModel(
     init {
         viewModelScope.launch {
             val saved = editorPreferences.prefsFlow.first()
-            _uiState.update { it.copy(fontSizeSp = saved.fontSizeSp) }
+            _uiState.update {
+                it.copy(
+                    fontSizeSp = saved.fontSizeSp,
+                    geminiApiKey = saved.geminiApiKey
+                )
+            }
         }
         viewModelScope.launch {
             delay(1800L)
@@ -226,8 +233,12 @@ class IdeViewModel(
             )
         }
 
-        // Schedule debounced (~1.5s pause) Gemini context-aware next-line completion
-        if (textChanged && processed.selection.collapsed && processed.text.trim().length >= 12) {
+        // Schedule debounced (~1.5s pause) Gemini context-aware next-line completion when API key is configured
+        if (textChanged &&
+            processed.selection.collapsed &&
+            processed.text.trim().length >= 12 &&
+            _uiState.value.geminiApiKey.isNotBlank()
+        ) {
             scheduleAiNextLineCompletion(
                 snapshotText = processed.text,
                 snapshotCursor = processed.selection.start
@@ -241,7 +252,9 @@ class IdeViewModel(
             delay(1500L)
             // Ensure user hasn't edited or left Editor tab during debounce
             val live = _uiState.value
-            if (live.activeTab != WorkspaceTab.EDITOR ||
+            val apiKey = live.geminiApiKey
+            if (apiKey.isBlank() ||
+                live.activeTab != WorkspaceTab.EDITOR ||
                 live.codeFieldValue.text != snapshotText ||
                 live.codeFieldValue.selection.start != snapshotCursor
             ) {
@@ -250,7 +263,7 @@ class IdeViewModel(
 
             _uiState.update { it.copy(isAiCompleting = true) }
             try {
-                val result = aiCodeAssistant.suggestNextLine(snapshotText, snapshotCursor)
+                val result = aiCodeAssistant.suggestNextLine(snapshotText, snapshotCursor, apiKey)
                 val nextLine = result.getOrNull()
 
                 val latest = _uiState.value
@@ -721,9 +734,12 @@ class IdeViewModel(
 
     /**
      * Explains & fixes the current GCC compiler error.
-     * - For common C syntax errors (missing ';', missing #include, typos, stray tokens like 'h',
+     * - For common C syntax errors (missing ';', missing #include, typos, stray tokens like 'h' or '00',
      *   unclosed quotes/parens/braces), runs OfflineCFixer instantly (< 10ms, works offline!).
-     * - For complex errors or when forceCloudAi = true, calls Gemini AI via Firebase AI Logic.
+     * - For complex errors or when forceCloudAi = true, calls Gemini 2.5 Flash REST API directly if
+     *   the user configured a Gemini API key in Settings.
+     * - If no Gemini API key is configured OR the Gemini REST call fails, automatically falls back to
+     *   OfflineCFixer.buildFallbackFix() + GCC diagnostic parsing so tapping "Fix with AI" ALWAYS works!
      */
     fun requestAiErrorFix(focusLine: Int? = null, forceCloudAi: Boolean = false) {
         val state = _uiState.value
@@ -736,9 +752,10 @@ class IdeViewModel(
 
         val resolvedFocusLine = focusLine ?: state.errorLines.minOrNull()
         val language = state.aiExplanationLanguage
+        val apiKey = state.geminiApiKey.trim()
         aiFixJob?.cancel()
 
-        // 1. Instant Offline Fix for small/common C errors (0ms latency, works without internet)
+        // 1. Instant Offline Fix for common C errors (0ms latency, works without internet or API key)
         if (!forceCloudAi) {
             val offlineFix = OfflineCFixer.tryFix(
                 code = code,
@@ -759,7 +776,27 @@ class IdeViewModel(
             }
         }
 
-        // 2. Cloud Gemini AI analysis for complex errors or when explicitly requested
+        // 2. If no Gemini API key is set, immediately use OfflineCFixer + GCC parser fallback
+        if (apiKey.isBlank()) {
+            val fallbackFix = OfflineCFixer.buildFallbackFix(
+                code = code,
+                gccErrorOutput = stderr,
+                diagnostics = diagnostics,
+                focusLine = resolvedFocusLine,
+                language = language,
+                fallbackNote = "Using Offline C Fixer. Add a free Gemini API key in Settings for cloud Gemini 2.5 Flash AI."
+            )
+            _uiState.update {
+                it.copy(
+                    showAiFixSheet = true,
+                    aiFixState = AiFixUiState.Success(fallbackFix),
+                    aiFixFocusLine = resolvedFocusLine
+                )
+            }
+            return
+        }
+
+        // 3. Direct Gemini 2.5 Flash REST API call with automatic fallback to OfflineCFixer on failure
         _uiState.update {
             it.copy(
                 showAiFixSheet = true,
@@ -774,20 +811,24 @@ class IdeViewModel(
                     code = code,
                     gccErrorOutput = stderr,
                     focusLine = resolvedFocusLine,
-                    language = language
+                    language = language,
+                    apiKey = apiKey
                 )
                 result.fold(
                     onSuccess = { fix ->
                         _uiState.update { it.copy(aiFixState = AiFixUiState.Success(fix)) }
                     },
                     onFailure = { err ->
-                        _uiState.update {
-                            it.copy(
-                                aiFixState = AiFixUiState.Error(
-                                    err.localizedMessage ?: "Failed to analyze error with Gemini AI."
-                                )
-                            )
-                        }
+                        val reason = err.localizedMessage?.take(90) ?: "network or key issue"
+                        val fallbackFix = OfflineCFixer.buildFallbackFix(
+                            code = code,
+                            gccErrorOutput = stderr,
+                            diagnostics = diagnostics,
+                            focusLine = resolvedFocusLine,
+                            language = language,
+                            fallbackNote = "Cloud Gemini unavailable ($reason). Showing Offline C Fixer result."
+                        )
+                        _uiState.update { it.copy(aiFixState = AiFixUiState.Success(fallbackFix)) }
                     }
                 )
             } catch (e: CancellationException) {
@@ -880,6 +921,31 @@ class IdeViewModel(
 
     fun dismissTemplatesSheet() {
         _uiState.update { it.copy(showTemplatesSheet = false) }
+    }
+
+    fun openSettingsSheet() {
+        _uiState.update { it.copy(showSettingsSheet = true) }
+    }
+
+    fun dismissSettingsSheet() {
+        _uiState.update { it.copy(showSettingsSheet = false) }
+    }
+
+    fun saveGeminiApiKey(apiKey: String) {
+        val clean = apiKey.trim()
+        _uiState.update {
+            it.copy(
+                geminiApiKey = clean,
+                snackbarMessage = if (clean.isNotEmpty()) {
+                    "Gemini API key saved (Cloud AI enabled)"
+                } else {
+                    "Gemini API key removed (Offline C Fixer active)"
+                }
+            )
+        }
+        viewModelScope.launch {
+            editorPreferences.saveGeminiApiKey(clean)
+        }
     }
 
     fun showSnackbar(message: String) {

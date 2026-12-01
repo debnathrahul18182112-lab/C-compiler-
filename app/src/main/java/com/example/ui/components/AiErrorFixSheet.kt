@@ -79,9 +79,11 @@ import com.example.ui.theme.TextSecondary
 fun AiErrorFixSheet(
     fixState: AiFixUiState,
     selectedLanguage: AiExplanationLanguage,
+    hasGeminiApiKey: Boolean,
     onSelectLanguage: (AiExplanationLanguage) -> Unit,
     onApplyFix: (AiErrorFixResult) -> Unit,
     onAskGeminiInstead: () -> Unit,
+    onOpenSettings: () -> Unit,
     onJumpToLine: (Int) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit
@@ -463,39 +465,62 @@ fun AiErrorFixSheet(
                             border = BorderStroke(1.dp, TealAccent.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Bolt,
-                                        contentDescription = null,
-                                        tint = TealAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.ai_fixer_offline_badge),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = TealAccent,
-                                            fontWeight = FontWeight.Bold
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Bolt,
+                                            contentDescription = null,
+                                            tint = TealAccent,
+                                            modifier = Modifier.size(16.dp)
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.ai_fixer_offline_badge),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = TealAccent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(
+                                            if (hasGeminiApiKey) R.string.action_ask_gemini_ai
+                                            else R.string.action_add_gemini_key
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = ElectricCyan,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                if (hasGeminiApiKey) {
+                                                    onAskGeminiInstead()
+                                                } else {
+                                                    onDismiss()
+                                                    onOpenSettings()
+                                                }
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                            .testTag("ask_gemini_instead_button")
                                     )
                                 }
-                                Text(
-                                    text = stringResource(R.string.action_ask_gemini_ai),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = ElectricCyan,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable(onClick = onAskGeminiInstead)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        .testTag("ask_gemini_instead_button")
-                                )
+
+                                if (!fix.fallbackNote.isNullOrBlank()) {
+                                    Text(
+                                        text = fix.fallbackNote,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary
+                                    )
+                                }
                             }
                         }
                     }

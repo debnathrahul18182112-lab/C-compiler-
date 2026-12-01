@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SaveAs
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,6 +67,7 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun NavigationDrawerContent(
     currentFileName: String,
+    hasGeminiApiKey: Boolean,
     isCheckingUpdates: Boolean,
     availableUpdateVersion: String?,
     onSelectTemplate: (CCodeTemplate) -> Unit,
@@ -73,6 +75,7 @@ fun NavigationDrawerContent(
     onOpenFile: () -> Unit,
     onCopyCode: () -> Unit,
     onClearEditor: () -> Unit,
+    onOpenSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onOpenAboutDeveloper: () -> Unit
 ) {
@@ -283,6 +286,39 @@ fun NavigationDrawerContent(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 DrawerSectionLabel(text = stringResource(R.string.drawer_section_info))
+
+                NavigationDrawerItem(
+                    label = {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.action_settings),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (hasGeminiApiKey) R.string.settings_drawer_subtitle_cloud
+                                    else R.string.settings_drawer_subtitle_offline
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (hasGeminiApiKey) RunEmerald else TextMuted
+                            )
+                        }
+                    },
+                    icon = {
+                        Icon(
+                            Icons.Rounded.Settings,
+                            contentDescription = null,
+                            tint = if (hasGeminiApiKey) RunEmerald else ElectricCyan
+                        )
+                    },
+                    selected = false,
+                    onClick = onOpenSettings,
+                    colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_settings_button")
+                )
 
                 NavigationDrawerItem(
                     label = {

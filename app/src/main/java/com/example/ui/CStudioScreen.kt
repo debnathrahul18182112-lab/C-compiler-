@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SaveAs
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.Button
@@ -96,6 +98,7 @@ import com.example.ui.components.CodeEditorPane
 import com.example.ui.components.NavigationDrawerContent
 import com.example.ui.components.OutputConsolePane
 import com.example.ui.components.QuickSymbolToolbar
+import com.example.ui.components.SettingsBottomSheet
 import com.example.ui.components.SplashOverlay
 import com.example.ui.components.StdinPane
 import com.example.ui.components.TemplatesBottomSheet
@@ -208,6 +211,7 @@ fun CStudioScreen(
             drawerContent = {
                 NavigationDrawerContent(
                     currentFileName = uiState.fileName,
+                    hasGeminiApiKey = uiState.geminiApiKey.isNotBlank(),
                     isCheckingUpdates = uiState.isCheckingUpdates,
                     availableUpdateVersion = uiState.availableUpdate?.latestVersionName,
                     onSelectTemplate = { template ->
@@ -229,6 +233,10 @@ fun CStudioScreen(
                     onClearEditor = {
                         scope.launch { drawerState.close() }
                         viewModel.requestClearEditor()
+                    },
+                    onOpenSettings = {
+                        scope.launch { drawerState.close() }
+                        viewModel.openSettingsSheet()
                     },
                     onCheckForUpdates = {
                         scope.launch { drawerState.close() }
@@ -422,6 +430,24 @@ fun CStudioScreen(
                                         modifier = Modifier.testTag("menu_clear_editor")
                                     )
                                     HorizontalDivider(color = HairlineBorder)
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.action_settings), color = TextPrimary) },
+                                        leadingIcon = { Icon(Icons.Rounded.Settings, null, tint = ElectricCyan) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            viewModel.openSettingsSheet()
+                                        },
+                                        modifier = Modifier.testTag("menu_settings")
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.action_check_updates), color = TextPrimary) },
+                                        leadingIcon = { Icon(Icons.Rounded.SystemUpdate, null, tint = RunEmerald) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            viewModel.checkForUpdates(userInitiated = true)
+                                        },
+                                        modifier = Modifier.testTag("menu_check_updates")
+                                    )
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.action_about_developer), color = ElectricCyan) },
                                         leadingIcon = { Icon(Icons.Rounded.Info, null, tint = ElectricCyan) },
@@ -707,10 +733,22 @@ fun CStudioScreen(
             )
         }
 
+        if (uiState.showSettingsSheet) {
+            SettingsBottomSheet(
+                currentApiKey = uiState.geminiApiKey,
+                isCheckingUpdates = uiState.isCheckingUpdates,
+                availableUpdateVersion = uiState.availableUpdate?.latestVersionName,
+                onSaveApiKey = viewModel::saveGeminiApiKey,
+                onCheckForUpdates = { viewModel.checkForUpdates(userInitiated = true) },
+                onDismiss = viewModel::dismissSettingsSheet
+            )
+        }
+
         if (uiState.showAiFixSheet) {
             AiErrorFixSheet(
                 fixState = uiState.aiFixState,
                 selectedLanguage = uiState.aiExplanationLanguage,
+                hasGeminiApiKey = uiState.geminiApiKey.isNotBlank(),
                 onSelectLanguage = viewModel::selectAiExplanationLanguage,
                 onApplyFix = viewModel::applyAiFix,
                 onAskGeminiInstead = {
@@ -719,11 +757,12 @@ fun CStudioScreen(
                         forceCloudAi = true
                     )
                 },
+                onOpenSettings = viewModel::openSettingsSheet,
                 onJumpToLine = viewModel::jumpToLine,
                 onRetry = {
                     viewModel.requestAiErrorFix(
                         focusLine = uiState.aiFixFocusLine,
-                        forceCloudAi = true
+                        forceCloudAi = uiState.geminiApiKey.isNotBlank()
                     )
                 },
                 onDismiss = viewModel::dismissAiFixSheet

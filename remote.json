@@ -1,0 +1,7 @@
+{
+  "latestVersion": "1.6.0",
+  "latestVersionCode": 15,
+  "downloadUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-v1.6.0.apk",
+  "releasePageUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest",
+  "releaseNotes": "Fixed AI Error Fixer on sideloaded APKs (removed Firebase App Check), added optional Gemini API key in Settings, upgraded Offline C Fixer fallback, and enabled smaller R8 release builds."
+}

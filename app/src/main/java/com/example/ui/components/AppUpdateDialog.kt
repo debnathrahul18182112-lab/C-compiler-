@@ -137,25 +137,10 @@ fun AppUpdateDialog(
                     color = TextMuted
                 )
 
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        border = BorderStroke(1.dp, HairlineBorder),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("dismiss_update_dialog_button")
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_later),
-                            color = TextSecondary
-                        )
-                    }
-
                     Button(
                         onClick = onDownloadUpdate,
                         colors = ButtonDefaults.buttonColors(
@@ -164,7 +149,7 @@ fun AppUpdateDialog(
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .weight(1.4f)
+                            .fillMaxWidth()
                             .height(48.dp)
                             .testTag("download_update_apk_button")
                     ) {
@@ -173,10 +158,25 @@ fun AppUpdateDialog(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.action_download_update),
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        border = BorderStroke(1.dp, HairlineBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("dismiss_update_dialog_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_later),
+                            color = TextSecondary
                         )
                     }
                 }

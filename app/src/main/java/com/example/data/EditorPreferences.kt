@@ -16,19 +16,22 @@ private val Context.cStudioDataStore: DataStore<Preferences> by preferencesDataS
 
 data class SavedEditorPrefs(
     val fontSizeSp: Float = 14f,
-    val lastFileName: String = "main.c"
+    val lastFileName: String = "main.c",
+    val geminiApiKey: String = ""
 )
 
 class EditorPreferences(private val context: Context) {
     private object Keys {
         val FONT_SIZE_SP = floatPreferencesKey("editor_font_size_sp")
         val LAST_FILE_NAME = stringPreferencesKey("last_file_name")
+        val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
     }
 
     val prefsFlow: Flow<SavedEditorPrefs> = context.cStudioDataStore.data.map { prefs ->
         SavedEditorPrefs(
             fontSizeSp = (prefs[Keys.FONT_SIZE_SP] ?: 14f).coerceIn(10f, 24f),
-            lastFileName = prefs[Keys.LAST_FILE_NAME] ?: "main.c"
+            lastFileName = prefs[Keys.LAST_FILE_NAME] ?: "main.c",
+            geminiApiKey = prefs[Keys.GEMINI_API_KEY]?.trim().orEmpty()
         )
     }
 
@@ -41,6 +44,17 @@ class EditorPreferences(private val context: Context) {
     suspend fun saveFileName(fileName: String) {
         context.cStudioDataStore.edit { prefs ->
             prefs[Keys.LAST_FILE_NAME] = fileName
+        }
+    }
+
+    suspend fun saveGeminiApiKey(apiKey: String) {
+        val sanitized = apiKey.trim()
+        context.cStudioDataStore.edit { prefs ->
+            if (sanitized.isEmpty()) {
+                prefs.remove(Keys.GEMINI_API_KEY)
+            } else {
+                prefs[Keys.GEMINI_API_KEY] = sanitized
+            }
         }
     }
 }

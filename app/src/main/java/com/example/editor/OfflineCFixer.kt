@@ -105,6 +105,10 @@ object OfflineCFixer {
     private val expectedBeforeTokenRegex = Regex(
         """expected\s+(?:identifier or ['‘`]\(['’`]|expression|declaration specifiers(?:\s+or\s+['‘`]\.\.\.['’`])?|statement)\s+before\s+['‘`]([^'’`]+)['’`]\s+token"""
     )
+    private val expectedBeforeConstantRegex = Regex(
+        """expected\s+(?:identifier or ['‘`]\(['’`]|expression|declaration specifiers(?:\s+or\s+['‘`]\.\.\.['’`])?|statement|['‘`];['’`])\s+before\s+(numeric|string|character)\s+constant"""
+    )
+    private val invalidSuffixRegex = Regex("""invalid suffix ['‘`]([^'’`]+)['’`]\s+on\s+(?:integer|floating)\s+constant""")
     private val strayCharRegex = Regex("""stray\s+['‘`]([^'’`]+)['’`]\s+in program""")
     private val expectedSemicolonRegex = Regex("""expected\s+['‘`];['’`]|expected\s+['‘`],['’`]\s+or\s+['‘`];['’`]""")
     private val expectedDeclEndRegex = Regex("""expected\s+['‘`]=['’`],\s*['‘`],['’`],\s*['‘`];['’`],\s*['‘`]asm['’`]\s+or\s+['‘`]__attribute__['’`]""")
@@ -113,6 +117,7 @@ object OfflineCFixer {
     private val expectedCloseBraceRegex = Regex("""expected\s+['‘`]\}['’`]|at end of input""")
     private val missingQuoteRegex = Regex("""missing terminating\s+["']\s+character""")
     private val scanfMissingAmpRegex = Regex("""expects argument of type ['‘`][^'’`]+\*['’`],\s+but argument \d+ has type""")
+    private val unterminatedCommentRegex = Regex("""unterminated comment""")
 
     fun tryFix(
         code: String,
@@ -230,6 +235,74 @@ object OfflineCFixer {
                     isOfflineFix = true
                 )
             }
+        }
+
+        // 3c. Stray numeric / string / character constant (e.g., `expected identifier or '(' before numeric constant` when `00` is typed after `}`)
+        val beforeConstMatch = expectedBeforeConstantRegex.find(msg)
+        if (beforeConstMatch != null) {
+            val constKind = beforeConstMatch.groupValues[1]
+            val idx = primaryLine - 1
+            val original = lines[idx]
+            val trimmed = original.substringBefore("//").trim()
+
+            // Whole line is a stray constant (like `00`, `123`, `"abc"`, `'x'`) or sits outside function braces
+            val isStrayConstantLine = when (constKind) {
+                "numeric" -> Regex("""^[+-]?[0-9]+(?:\.[0-9]+)?[uUlLfF]*;?$""").matches(trimmed)
+                "string" -> Regex("""^".*";?$""").matches(trimmed)
+                "character" -> Regex("""^'.*';?$""").matches(trimmed)
+                else -> false
+            }
+            if (isStrayConstantLine || isOutsideFunctionBody(lines, idx)) {
+                lines.removeAt(idx)
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "লাইন $primaryLine-এ ভুল করে একটি অপ্রয়োজনীয় '$trimmed' ($constKind constant) লেখা হয়ে গেছে, যা বৈধ C স্টেটমেন্ট নয়। অপ্রয়োজনীয় লাইনটা সরিয়ে দেওয়া হয়েছে।"
+                    } else {
+                        "Line $primaryLine contains a stray $constKind constant ('$trimmed') that isn't a valid C declaration or statement. Removed the stray line."
+                    },
+                    fixedLine = "// Removed stray '$trimmed' from line $primaryLine",
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+        }
+
+        // 3d. Invalid suffix on integer/floating constant (e.g., stray `12abc` typed accidentally)
+        val invalidSuffixMatch = invalidSuffixRegex.find(msg)
+        if (invalidSuffixMatch != null) {
+            val idx = primaryLine - 1
+            val trimmed = lines[idx].substringBefore("//").trim()
+            if (isOutsideFunctionBody(lines, idx) || Regex("""^[0-9]+[A-Za-z_][A-Za-z0-9_]*;?$""").matches(trimmed)) {
+                lines.removeAt(idx)
+                return AiErrorFixResult(
+                    lineNumber = primaryLine,
+                    explanation = if (language == AiExplanationLanguage.BENGALI) {
+                        "লাইন $primaryLine-এ ভুল করে '$trimmed' লেখা হয়ে গেছে, যা বৈধ C সংখ্যা বা ভেরিয়েবল নাম নয় (ভেরিয়েবল সংখ্যা দিয়ে শুরু হতে পারে না)। অপ্রয়োজনীয় লাইনটা সরিয়ে দেওয়া হয়েছে।"
+                    } else {
+                        "Line $primaryLine has an invalid token '$trimmed' (C identifiers cannot start with a number). Removed the stray line."
+                    },
+                    fixedLine = "// Removed invalid token '$trimmed' from line $primaryLine",
+                    fixedCode = lines.joinToString("\n"),
+                    isOfflineFix = true
+                )
+            }
+        }
+
+        // 3e. Unterminated block comment `/* ...`
+        if (unterminatedCommentRegex.containsMatchIn(msg)) {
+            lines.add("*/")
+            return AiErrorFixResult(
+                lineNumber = primaryLine,
+                explanation = if (language == AiExplanationLanguage.BENGALI) {
+                    "লাইন $primaryLine-এ শুরু হওয়া মাল্টি-লাইন কমেন্ট '/*' বন্ধ করা হয়নি। শেষে '*/' যোগ করে কমেন্টটি বন্ধ করে দেওয়া হয়েছে।"
+                } else {
+                    "The block comment starting at line $primaryLine was never closed. Added '*/' to close the comment."
+                },
+                fixedLine = "*/",
+                fixedCode = lines.joinToString("\n"),
+                isOfflineFix = true
+            )
         }
 
         // 4. Unknown type name (auto-capitalized Int/Float/Char/Void/Double or missing <stdbool.h> for bool)
@@ -670,8 +743,195 @@ object OfflineCFixer {
             }
         }
 
-        // Complex error — route to Gemini AI
+        // 15. Extra closing curly brace `}` (more `}` than `{`)
+        val totalOpenBraces = code.count { it == '{' }
+        val totalCloseBraces = code.count { it == '}' }
+        if (totalCloseBraces > totalOpenBraces && lines[primaryLine - 1].trim() == "}") {
+            lines.removeAt(primaryLine - 1)
+            return AiErrorFixResult(
+                lineNumber = primaryLine,
+                explanation = if (language == AiExplanationLanguage.BENGALI) {
+                    "লাইন $primaryLine-এ একটি অতিরিক্ত ক্লোজিং ব্রেস '}' আছে যার কোনো ওপেনিং '{' নেই। অতিরিক্ত '}' সরিয়ে দেওয়া হয়েছে।"
+                } else {
+                    "Line $primaryLine has an extra closing brace '}' without a matching '{'. Removed the extra '}'."
+                },
+                fixedLine = "// Removed extra '}' on line $primaryLine",
+                fixedCode = lines.joinToString("\n"),
+                isOfflineFix = true
+            )
+        }
+
+        // Complex error — route to Gemini AI (or buildFallbackFix if no key / offline)
         return null
+    }
+
+    /**
+     * Guaranteed GCC-diagnostic-powered fallback that ALWAYS returns an actionable AiErrorFixResult
+     * with exact line number, clear English or Bengali explanation, and a working Apply Fix result.
+     * Used whenever no Gemini API key is configured or if the cloud Gemini API fails.
+     */
+    fun buildFallbackFix(
+        code: String,
+        gccErrorOutput: String,
+        diagnostics: List<CompilerDiagnostic>,
+        focusLine: Int?,
+        language: AiExplanationLanguage,
+        fallbackNote: String? = null
+    ): AiErrorFixResult {
+        // First retry deterministic rules in case forceCloudAi bypassed them
+        tryFix(code, gccErrorOutput, diagnostics, focusLine, language)?.let { deterministic ->
+            return deterministic.copy(fallbackNote = fallbackNote)
+        }
+
+        val lines = code.lines().toMutableList().ifEmpty { mutableListOf("") }
+        val parsedDiags = if (diagnostics.isNotEmpty()) {
+            diagnostics
+        } else {
+            com.example.data.CompilerRepository.parseGccDiagnostics(gccErrorOutput)
+        }
+        val errorDiags = parsedDiags.filter { it.severity == DiagnosticSeverity.ERROR }
+        val targetDiag = when {
+            focusLine != null -> errorDiags.firstOrNull { it.line == focusLine } ?: errorDiags.firstOrNull()
+            else -> errorDiags.firstOrNull()
+        } ?: parsedDiags.firstOrNull()
+
+        val primaryLine = (targetDiag?.line ?: focusLine ?: 1).coerceIn(1, lines.size)
+        val idx = primaryLine - 1
+        val originalLine = lines[idx]
+        val trimmedLine = originalLine.substringBefore("//").trim()
+        val rawGccMsg = (targetDiag?.message ?: extractFirstErrorLine(gccErrorOutput))
+            .replace(Regex("""^error:\s*""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .ifBlank { "syntax error near line $primaryLine" }
+
+        // Safe best-effort repair so "Apply Fix" always yields a meaningful edit
+        val (repairedLine, repairedCode, fixActionEn, fixActionBn) = when {
+            // If line is outside any function body and isn't a preprocessor/declaration/brace, remove stray line
+            trimmedLine.isNotEmpty() &&
+                !trimmedLine.startsWith("#") &&
+                !trimmedLine.startsWith("//") &&
+                !trimmedLine.startsWith("/*") &&
+                !trimmedLine.contains("(") &&
+                !trimmedLine.contains("{") &&
+                !trimmedLine.contains("}") &&
+                isOutsideFunctionBody(lines, idx) -> {
+                val updated = lines.toMutableList().apply { removeAt(idx) }
+                Quadruple(
+                    "// Removed stray line $primaryLine: $trimmedLine",
+                    updated.joinToString("\n"),
+                    "Removed the stray invalid code on line $primaryLine outside main().",
+                    "লাইন $primaryLine-এ ফাংশনের বাইরে থাকা অবৈধ কোডটি সরিয়ে দেওয়া হয়েছে।"
+                )
+            }
+
+            // Unbalanced parentheses on this line
+            originalLine.count { it == '(' } > originalLine.count { it == ')' } -> {
+                val missing = ")".repeat(originalLine.count { it == '(' } - originalLine.count { it == ')' })
+                val fixed = if (originalLine.trimEnd().endsWith(";")) {
+                    val pos = originalLine.lastIndexOf(';')
+                    originalLine.substring(0, pos) + missing + originalLine.substring(pos)
+                } else {
+                    originalLine.trimEnd() + missing
+                }
+                val updated = lines.toMutableList().apply { this[idx] = fixed }
+                Quadruple(
+                    fixed,
+                    updated.joinToString("\n"),
+                    "Added missing '$missing' on line $primaryLine.",
+                    "লাইন $primaryLine-এ বাদ পড়া '$missing' যোগ করে দেওয়া হয়েছে।"
+                )
+            }
+
+            // Missing semicolon on a normal statement line
+            trimmedLine.isNotEmpty() &&
+                !trimmedLine.startsWith("#") &&
+                !trimmedLine.startsWith("//") &&
+                !trimmedLine.endsWith(";") &&
+                !trimmedLine.endsWith("{") &&
+                !trimmedLine.endsWith("}") &&
+                !trimmedLine.endsWith(":") &&
+                !Regex("""^(if|else|for|while|switch|do|struct|enum)\b""").containsMatchIn(trimmedLine) -> {
+                val fixed = appendSemicolonBeforeComment(originalLine)
+                val updated = lines.toMutableList().apply { this[idx] = fixed }
+                Quadruple(
+                    fixed,
+                    updated.joinToString("\n"),
+                    "Added a missing semicolon (;) at the end of line $primaryLine.",
+                    "লাইন $primaryLine-এর শেষে সেমিকোলন (;) যোগ করে দেওয়া হয়েছে।"
+                )
+            }
+
+            // Otherwise safely comment out the offending line with the exact GCC error note so code compiles or can be edited cleanly
+            else -> {
+                val indent = originalLine.takeWhile { it == ' ' || it == '\t' }
+                val commented = if (trimmedLine.isEmpty()) {
+                    "$indent// Check Line $primaryLine: $rawGccMsg"
+                } else {
+                    "$indent// FIXME (Line $primaryLine: $rawGccMsg) ${originalLine.trim()}"
+                }
+                val updated = lines.toMutableList().apply { this[idx] = commented }
+                Quadruple(
+                    commented,
+                    updated.joinToString("\n"),
+                    "Commented out the failing line with a FIXME note so you can revise it cleanly (or tap Undo).",
+                    "ভুল লাইনটি FIXME কমেন্ট করে আলাদা করা হয়েছে যাতে সহজেই ঠিক করতে পারো (অথবা Undo চাপতে পারো)।"
+                )
+            }
+        }
+
+        val explanation = if (language == AiExplanationLanguage.BENGALI) {
+            "লাইন $primaryLine-এ GCC কম্পাইলার এই ত্রুটি পেয়েছে: \"$rawGccMsg\"। $fixActionBn"
+        } else {
+            "GCC reported an error on line $primaryLine: \"$rawGccMsg\". $fixActionEn"
+        }
+
+        return AiErrorFixResult(
+            lineNumber = primaryLine,
+            explanation = explanation,
+            fixedLine = repairedLine,
+            fixedCode = repairedCode,
+            isOfflineFix = true,
+            fallbackNote = fallbackNote
+        )
+    }
+
+    private data class Quadruple<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D
+    )
+
+    private fun isOutsideFunctionBody(lines: List<String>, targetIdx: Int): Boolean {
+        var depth = 0
+        for (i in 0 until targetIdx.coerceAtMost(lines.size)) {
+            val codePart = lines[i].substringBefore("//")
+            var inString = false
+            var inChar = false
+            var j = 0
+            while (j < codePart.length) {
+                val ch = codePart[j]
+                if (ch == '\\') {
+                    j += 2
+                    continue
+                }
+                if (ch == '"' && !inChar) inString = !inString
+                else if (ch == '\'' && !inString) inChar = !inChar
+                else if (!inString && !inChar) {
+                    if (ch == '{') depth++
+                    else if (ch == '}') depth = (depth - 1).coerceAtLeast(0)
+                }
+                j++
+            }
+        }
+        return depth == 0
+    }
+
+    private fun extractFirstErrorLine(stderr: String): String {
+        val errorLine = stderr.lines().firstOrNull { it.contains("error:", ignoreCase = true) }
+            ?: stderr.lines().firstOrNull { it.isNotBlank() }
+            ?: return ""
+        return errorLine.substringAfter("error:", errorLine).trim()
     }
 
     private fun findSemicolonTargetLine(lines: List<String>, reportedIdx: Int): Int {
