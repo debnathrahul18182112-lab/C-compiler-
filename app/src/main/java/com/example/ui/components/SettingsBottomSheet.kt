@@ -34,11 +34,15 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -79,10 +83,12 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun SettingsBottomSheet(
     currentApiKey: String,
+    currentModel: String,
     isCheckingUpdates: Boolean,
     availableUpdateVersion: String?,
     updateStatusMessage: String?,
     onSaveApiKey: (String) -> Unit,
+    onSelectModel: (String) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -91,6 +97,7 @@ fun SettingsBottomSheet(
 
     var draftApiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
     var showKeyPlainText by remember { mutableStateOf(false) }
+    var modelDropdownExpanded by remember { mutableStateOf(false) }
 
     val hasSavedKey = currentApiKey.isNotBlank()
     val hasChanges = draftApiKey.trim() != currentApiKey.trim()
@@ -284,6 +291,68 @@ fun SettingsBottomSheet(
                             .fillMaxWidth()
                             .testTag("settings_gemini_api_key_input")
                     )
+
+                    // Gemini Model Selector Dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = modelDropdownExpanded,
+                        onExpandedChange = { modelDropdownExpanded = !modelDropdownExpanded },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = currentModel,
+                            onValueChange = {},
+                            readOnly = true,
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.settings_gemini_model_label)) },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelDropdownExpanded)
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = ElectricCyan,
+                                unfocusedBorderColor = HairlineBorder,
+                                focusedLabelColor = ElectricCyan,
+                                unfocusedLabelColor = TextSecondary,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary,
+                                focusedContainerColor = ObsidianBase,
+                                unfocusedContainerColor = ObsidianBase,
+                                focusedTrailingIconColor = ElectricCyan,
+                                unfocusedTrailingIconColor = TextSecondary
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .testTag("settings_gemini_model_dropdown")
+                        )
+
+                        ExposedDropdownMenu(
+                            expanded = modelDropdownExpanded,
+                            onDismissRequest = { modelDropdownExpanded = false },
+                            containerColor = ElevatedChrome
+                        ) {
+                            AiCodeAssistant.SUPPORTED_MODELS.forEach { modelId ->
+                                val isSelected = modelId == currentModel
+                                val badge = if (modelId == AiCodeAssistant.DEFAULT_MODEL) " (Default)" else ""
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "$modelId$badge",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                            ),
+                                            color = if (isSelected) ElectricCyan else TextPrimary
+                                        )
+                                    },
+                                    onClick = {
+                                        modelDropdownExpanded = false
+                                        onSelectModel(modelId)
+                                    },
+                                    modifier = Modifier.testTag("settings_model_option_$modelId")
+                                )
+                            }
+                        }
+                    }
 
                     // Link to Google AI Studio to get a free Gemini API key
                     Surface(

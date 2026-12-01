@@ -420,4 +420,31 @@ class ExampleUnitTest {
         assertEquals(15, apiInfo.latestVersionCode)
         assertTrue(apiInfo.apkUrl.endsWith("C-Studio-v1.6.0.apk"))
     }
+
+    @Test
+    fun `ai assistant uses gemini-4-hydrogen default and exact fallback chain on 404 429 503`() {
+        assertEquals("gemini-4-hydrogen", com.example.data.AiCodeAssistant.DEFAULT_MODEL)
+        assertEquals(
+            listOf(
+                "gemini-4-hydrogen",
+                "gemini-4-neon",
+                "gemini-3.8-flash",
+                "gemini-3.5-flash-lite"
+            ),
+            com.example.data.AiCodeAssistant.buildFallbackOrder("gemini-4-hydrogen")
+        )
+        assertEquals(
+            listOf(
+                "gemini-4-neon",
+                "gemini-4-hydrogen",
+                "gemini-3.8-flash",
+                "gemini-3.5-flash-lite"
+            ),
+            com.example.data.AiCodeAssistant.buildFallbackOrder("gemini-4-neon")
+        )
+        assertTrue(com.example.data.AiCodeAssistant.shouldRetryNextModel(404, "Not found"))
+        assertTrue(com.example.data.AiCodeAssistant.shouldRetryNextModel(429, "Too many requests"))
+        assertTrue(com.example.data.AiCodeAssistant.shouldRetryNextModel(503, "Service unavailable"))
+        assertEquals(false, com.example.data.AiCodeAssistant.shouldRetryNextModel(401, "Invalid API key"))
+    }
 }

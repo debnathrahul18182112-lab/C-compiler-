@@ -86,6 +86,7 @@ data class IdeUiState(
     val showTemplatesSheet: Boolean = false,
     val showSettingsSheet: Boolean = false,
     val geminiApiKey: String = "",
+    val geminiModel: String = AiCodeAssistant.DEFAULT_MODEL,
     val availableUpdate: AppUpdateInfo? = null,
     val showUpdateDialog: Boolean = false,
     val isCheckingUpdates: Boolean = false,
@@ -124,7 +125,8 @@ class IdeViewModel(
             _uiState.update {
                 it.copy(
                     fontSizeSp = saved.fontSizeSp,
-                    geminiApiKey = saved.geminiApiKey
+                    geminiApiKey = saved.geminiApiKey,
+                    geminiModel = saved.geminiModel
                 )
             }
         }
@@ -275,7 +277,12 @@ class IdeViewModel(
 
             _uiState.update { it.copy(isAiCompleting = true) }
             try {
-                val result = aiCodeAssistant.suggestNextLine(snapshotText, snapshotCursor, apiKey)
+                val result = aiCodeAssistant.suggestNextLine(
+                    code = snapshotText,
+                    cursorOffset = snapshotCursor,
+                    apiKey = apiKey,
+                    preferredModel = live.geminiModel
+                )
                 val nextLine = result.getOrNull()
 
                 val latest = _uiState.value
@@ -824,7 +831,8 @@ class IdeViewModel(
                     gccErrorOutput = stderr,
                     focusLine = resolvedFocusLine,
                     language = language,
-                    apiKey = apiKey
+                    apiKey = apiKey,
+                    preferredModel = state.geminiModel
                 )
                 result.fold(
                     onSuccess = { fix ->
@@ -957,6 +965,19 @@ class IdeViewModel(
         }
         viewModelScope.launch {
             editorPreferences.saveGeminiApiKey(clean)
+        }
+    }
+
+    fun selectGeminiModel(modelId: String) {
+        val normalized = AiCodeAssistant.normalizeModelId(modelId)
+        _uiState.update {
+            it.copy(
+                geminiModel = normalized,
+                snackbarMessage = "Gemini model set to $normalized"
+            )
+        }
+        viewModelScope.launch {
+            editorPreferences.saveGeminiModel(normalized)
         }
     }
 

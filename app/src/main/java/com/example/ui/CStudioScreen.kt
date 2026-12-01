@@ -736,10 +736,12 @@ fun CStudioScreen(
         if (uiState.showSettingsSheet) {
             SettingsBottomSheet(
                 currentApiKey = uiState.geminiApiKey,
+                currentModel = uiState.geminiModel,
                 isCheckingUpdates = uiState.isCheckingUpdates,
                 availableUpdateVersion = uiState.availableUpdate?.latestVersionName,
                 updateStatusMessage = uiState.updateStatusMessage,
                 onSaveApiKey = viewModel::saveGeminiApiKey,
+                onSelectModel = viewModel::selectGeminiModel,
                 onCheckForUpdates = { viewModel.checkForUpdates(userInitiated = true) },
                 onDismiss = viewModel::dismissSettingsSheet
             )
