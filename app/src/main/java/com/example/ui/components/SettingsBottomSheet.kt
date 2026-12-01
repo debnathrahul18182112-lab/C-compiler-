@@ -81,6 +81,7 @@ fun SettingsBottomSheet(
     currentApiKey: String,
     isCheckingUpdates: Boolean,
     availableUpdateVersion: String?,
+    updateStatusMessage: String?,
     onSaveApiKey: (String) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDismiss: () -> Unit
@@ -426,6 +427,15 @@ fun SettingsBottomSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
+
+                    if (!updateStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = updateStatusMessage,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            color = if (updateStatusMessage.startsWith("Update check failed")) TextMuted else RunEmerald,
+                            modifier = Modifier.testTag("settings_update_status_text")
+                        )
+                    }
 
                     OutlinedButton(
                         onClick = onCheckForUpdates,

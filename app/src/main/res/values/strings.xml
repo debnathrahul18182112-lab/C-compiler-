@@ -84,7 +84,7 @@
     <string name="cd_dismiss_autocomplete">Dismiss autocomplete suggestions</string>
     <string name="cd_error_line_badge">Tap to explain and fix error on line %1$d</string>
     <string name="ai_fixer_title">AI Error Fixer</string>
-    <string name="ai_fixer_subtitle">Powered by Gemini 2.5 Flash</string>
+    <string name="ai_fixer_subtitle">Powered by Gemini AI</string>
     <string name="ai_fixer_subtitle_offline">Instant Offline C Fixer</string>
     <string name="ai_fixer_offline_badge">Instant Offline Fix</string>
     <string name="action_ask_gemini_ai">Ask Gemini AI →</string>
@@ -107,7 +107,7 @@
     <string name="settings_gemini_section_title">Gemini API Key</string>
     <string name="settings_ai_status_cloud">Cloud AI Active</string>
     <string name="settings_ai_status_offline">Offline Mode</string>
-    <string name="settings_gemini_description">Optional: Paste your free Gemini API key to enable cloud Gemini 2.5 Flash error fixes and next-line completions. Without a key, C-Studio uses the built-in Offline C Fixer automatically.</string>
+    <string name="settings_gemini_description">Optional: Paste your free Gemini API key to enable cloud Gemini AI error fixes and next-line completions. Without a key, C-Studio uses the built-in Offline C Fixer automatically.</string>
     <string name="settings_gemini_key_label">Gemini API Key</string>
     <string name="settings_gemini_key_placeholder">AIzaSy…</string>
     <string name="settings_get_free_key_hint">Get a free API key at aistudio.google.com</string>

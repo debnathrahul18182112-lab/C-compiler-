@@ -89,6 +89,7 @@ data class IdeUiState(
     val availableUpdate: AppUpdateInfo? = null,
     val showUpdateDialog: Boolean = false,
     val isCheckingUpdates: Boolean = false,
+    val updateStatusMessage: String? = null,
     val snackbarMessage: String? = null
 )
 
@@ -138,14 +139,21 @@ class IdeViewModel(
         if (_uiState.value.isCheckingUpdates) return
         updateCheckJob?.cancel()
         updateCheckJob = viewModelScope.launch {
-            _uiState.update { it.copy(isCheckingUpdates = true) }
-            when (val result = appUpdateChecker.checkForUpdate(BuildConfig.VERSION_CODE)) {
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdates = true,
+                    updateStatusMessage = if (userInitiated) null else it.updateStatusMessage
+                )
+            }
+            when (val result = appUpdateChecker.checkForUpdate(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     _uiState.update {
                         it.copy(
                             isCheckingUpdates = false,
                             availableUpdate = result.info,
-                            showUpdateDialog = true
+                            showSettingsSheet = false,
+                            showUpdateDialog = true,
+                            updateStatusMessage = "Update v${result.info.latestVersionName} available"
                         )
                     }
                 }
@@ -155,12 +163,14 @@ class IdeViewModel(
                     } else {
                         "v${BuildConfig.VERSION_NAME}"
                     }
+                    val upToDateMsg = "You are on the latest version ($verLabel)"
                     _uiState.update {
                         it.copy(
                             isCheckingUpdates = false,
                             availableUpdate = null,
-                            snackbarMessage = if (userInitiated) {
-                                "You are on the latest version ($verLabel)"
+                            updateStatusMessage = if (userInitiated) upToDateMsg else it.updateStatusMessage,
+                            snackbarMessage = if (userInitiated && !it.showSettingsSheet) {
+                                upToDateMsg
                             } else {
                                 it.snackbarMessage
                             }
@@ -168,11 +178,13 @@ class IdeViewModel(
                     }
                 }
                 is UpdateCheckResult.Failed -> {
+                    val errMsg = "Update check failed: ${result.message}"
                     _uiState.update {
                         it.copy(
                             isCheckingUpdates = false,
-                            snackbarMessage = if (userInitiated) {
-                                "Update check failed: ${result.message}"
+                            updateStatusMessage = if (userInitiated) errMsg else it.updateStatusMessage,
+                            snackbarMessage = if (userInitiated && !it.showSettingsSheet) {
+                                errMsg
                             } else {
                                 it.snackbarMessage
                             }
@@ -784,7 +796,7 @@ class IdeViewModel(
                 diagnostics = diagnostics,
                 focusLine = resolvedFocusLine,
                 language = language,
-                fallbackNote = "Using Offline C Fixer. Add a free Gemini API key in Settings for cloud Gemini 2.5 Flash AI."
+                fallbackNote = "Using Offline C Fixer. Add a free Gemini API key in Settings for cloud Gemini AI."
             )
             _uiState.update {
                 it.copy(

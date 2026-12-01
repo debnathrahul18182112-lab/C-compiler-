@@ -49,15 +49,26 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           mkdir -p .keystore-cache
           KEYSTORE_FILE="${{ github.workspace }}/.keystore-cache/upload-key.jks"
           STORE_PASS="${SECRET_STORE_PASSWORD:-android}"
-          KEY_PASS="${SECRET_KEY_PASSWORD:-android}"
+          KEY_PASS="${SECRET_KEY_PASSWORD:-$STORE_PASS}"
+          SRC_ALIAS="${SECRET_KEY_ALIAS:-upload}"
 
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+            echo "$KEYSTORE_BASE64" | base64 -d > /tmp/secret_upload.jks
+            if [ "$SRC_ALIAS" != "upload" ]; then
+              rm -f "$KEYSTORE_FILE"
+              keytool -importkeystore \
+                -srckeystore /tmp/secret_upload.jks -srcstorepass "$STORE_PASS" -srcalias "$SRC_ALIAS" -srckeypass "$KEY_PASS" \
+                -destkeystore "$KEYSTORE_FILE" -deststoretype PKCS12 -deststorepass "$STORE_PASS" -destalias upload -destkeypass "$KEY_PASS" -noprompt
+              rm -f /tmp/secret_upload.jks
+            else
+              mv /tmp/secret_upload.jks "$KEYSTORE_FILE"
+            fi
             echo "Using permanent signing keystore from secrets.KEYSTORE_BASE64."
           elif [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > /tmp/source_debug.keystore

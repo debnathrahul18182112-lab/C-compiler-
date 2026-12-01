@@ -43,9 +43,9 @@ sealed interface AiFixUiState {
 }
 
 /**
- * Direct Gemini 2.5 Flash REST API client (no Firebase App Check dependency).
- * Works reliably on sideloaded GitHub Release APKs using a user-configured Gemini API key
- * stored in Settings, with graceful failure reporting so callers fall back to OfflineCFixer.
+ * Direct Gemini REST API client (no Firebase App Check dependency).
+ * Uses current Gemini Flash models (gemini-3.5-flash-lite primary) with automatic
+ * model fallback & /v1beta/models discovery so new API keys never hit deprecated-model errors.
  */
 class AiCodeAssistant(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -54,6 +54,8 @@ class AiCodeAssistant(
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 ) {
+    @Volatile
+    private var cachedWorkingModel: String = DEFAULT_MODEL_CANDIDATES.first()
 
     /**
      * Requests a fast, context-aware next-line C completion after the user pauses typing.
@@ -93,7 +95,7 @@ class AiCodeAssistant(
         }
 
         return try {
-            val rawJson = callGeminiRest(
+            val rawJson = callGeminiWithAutoFallback(
                 apiKey = cleanKey,
                 prompt = prompt,
                 temperature = 0.2,
@@ -124,7 +126,7 @@ class AiCodeAssistant(
     }
 
     /**
-     * Sends the user's C code + GCC error output to the Gemini 2.5 Flash REST API
+     * Sends the user's C code + GCC error output to the Gemini REST API
      * and parses the structured JSON fix.
      */
     suspend fun explainAndFixError(
@@ -185,7 +187,7 @@ class AiCodeAssistant(
         }
 
         return try {
-            val rawJson = callGeminiRest(
+            val rawJson = callGeminiWithAutoFallback(
                 apiKey = cleanKey,
                 prompt = prompt,
                 temperature = 0.15,
@@ -223,61 +225,186 @@ class AiCodeAssistant(
         }
     }
 
-    private suspend fun callGeminiRest(
+    private suspend fun callGeminiWithAutoFallback(
         apiKey: String,
         prompt: String,
         temperature: Double,
         responseSchema: JSONObject
-    ): String = withTimeout(28_000L) {
+    ): String = withTimeout(30_000L) {
         withContext(Dispatchers.IO) {
-            val requestPayload = JSONObject().apply {
-                put(
-                    "contents",
-                    JSONArray().put(
-                        JSONObject().put(
-                            "parts",
-                            JSONArray().put(JSONObject().put("text", prompt))
-                        )
+            val tried = LinkedHashSet<String>()
+            val queue = ArrayDeque<String>()
+
+            // Start with last known working model, then ordered active defaults
+            queue.add(cachedWorkingModel)
+            DEFAULT_MODEL_CANDIDATES.forEach { if (it != cachedWorkingModel) queue.add(it) }
+
+            var discoveredFromApi = false
+            var lastError: Exception? = null
+
+            while (queue.isNotEmpty()) {
+                val modelId = queue.removeFirst()
+                if (!tried.add(modelId)) continue
+
+                try {
+                    val text = executeGenerateContent(
+                        apiKey = apiKey,
+                        modelId = modelId,
+                        prompt = prompt,
+                        temperature = temperature,
+                        responseSchema = responseSchema
                     )
-                )
-                put(
-                    "generationConfig",
-                    JSONObject().apply {
-                        put("temperature", temperature)
-                        put("responseMimeType", "application/json")
-                        put("responseSchema", responseSchema)
+                    cachedWorkingModel = modelId
+                    return@withContext text
+                } catch (e: ModelUnavailableException) {
+                    lastError = e
+                    Log.w(TAG, "Model $modelId unavailable: ${e.message}")
+                    if (!discoveredFromApi) {
+                        discoveredFromApi = true
+                        discoverAvailableModels(apiKey)
+                            .filterNot { tried.contains(it) }
+                            .forEach { queue.addLast(it) }
                     }
-                )
-            }
-
-            val requestBody = requestPayload.toString().toRequestBody(JSON_MEDIA_TYPE)
-            val request = Request.Builder()
-                .url(GEMINI_ENDPOINT)
-                .header("x-goog-api-key", apiKey)
-                .header("Accept", "application/json")
-                .post(requestBody)
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                val bodyStr = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    val apiMessage = extractApiErrorMessage(bodyStr)
-                    throw IllegalStateException(
-                        apiMessage ?: "Gemini API returned HTTP ${response.code}"
-                    )
                 }
-                extractCandidateText(bodyStr)
-                    ?: throw IllegalStateException("Gemini returned an empty response.")
             }
+
+            throw lastError ?: IllegalStateException("No available Gemini model responded.")
         }
     }
 
+    private fun executeGenerateContent(
+        apiKey: String,
+        modelId: String,
+        prompt: String,
+        temperature: Double,
+        responseSchema: JSONObject
+    ): String {
+        val requestPayload = JSONObject().apply {
+            put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(JSONObject().put("text", prompt))
+                    )
+                )
+            )
+            put(
+                "generationConfig",
+                JSONObject().apply {
+                    put("temperature", temperature)
+                    put("responseMimeType", "application/json")
+                    put("responseSchema", responseSchema)
+                }
+            )
+        }
+
+        val url = "$GEMINI_API_BASE/models/$modelId:generateContent"
+        val requestBody = requestPayload.toString().toRequestBody(JSON_MEDIA_TYPE)
+        val request = Request.Builder()
+            .url(url)
+            .header("x-goog-api-key", apiKey)
+            .header("Accept", "application/json")
+            .post(requestBody)
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val bodyStr = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val apiMessage = extractApiErrorMessage(bodyStr)
+                    ?: "Gemini API returned HTTP ${response.code}"
+                if (isModelUnavailableError(response.code, apiMessage)) {
+                    throw ModelUnavailableException(apiMessage)
+                }
+                throw IllegalStateException(apiMessage)
+            }
+            return extractCandidateText(bodyStr)
+                ?: throw IllegalStateException("Gemini returned an empty response.")
+        }
+    }
+
+    private fun discoverAvailableModels(apiKey: String): List<String> {
+        return runCatching {
+            val request = Request.Builder()
+                .url("$GEMINI_API_BASE/models")
+                .header("x-goog-api-key", apiKey)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return emptyList()
+                val body = response.body?.string().orEmpty()
+                parseDiscoveredFlashModels(body)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private class ModelUnavailableException(message: String) : IllegalStateException(message)
+
     companion object {
         const val GEMINI_API_KEY_URL = "https://aistudio.google.com/apikey"
-        const val GEMINI_ENDPOINT =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        const val GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+
+        val DEFAULT_MODEL_CANDIDATES = listOf(
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3.8-flash",
+            "gemini-flash-latest"
+        )
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        internal fun isModelUnavailableError(httpCode: Int, message: String): Boolean {
+            if (httpCode == 404) return true
+            val lower = message.lowercase()
+            return lower.contains("no longer available") ||
+                lower.contains("not found") ||
+                lower.contains("deprecated") ||
+                lower.contains("is not supported for generatecontent")
+        }
+
+        internal fun parseDiscoveredFlashModels(responseBody: String): List<String> {
+            if (responseBody.isBlank()) return emptyList()
+            val root = JSONObject(responseBody)
+            val models = root.optJSONArray("models") ?: return emptyList()
+            val flashCandidates = mutableListOf<String>()
+            val otherGemini = mutableListOf<String>()
+
+            for (i in 0 until models.length()) {
+                val obj = models.optJSONObject(i) ?: continue
+                val rawName = obj.optString("name", "").removePrefix("models/").trim()
+                if (!rawName.startsWith("gemini-", ignoreCase = true)) continue
+                val lower = rawName.lowercase()
+                if (lower.contains("embedding") ||
+                    lower.contains("imagen") ||
+                    lower.contains("veo") ||
+                    lower.contains("tts") ||
+                    lower.contains("audio") ||
+                    lower.contains("image") ||
+                    lower.contains("robotics")
+                ) continue
+
+                val methods = obj.optJSONArray("supportedGenerationMethods") ?: continue
+                var supportsGenerate = false
+                for (m in 0 until methods.length()) {
+                    if (methods.optString(m) == "generateContent") {
+                        supportsGenerate = true
+                        break
+                    }
+                }
+                if (!supportsGenerate) continue
+
+                if (lower.contains("flash")) {
+                    flashCandidates.add(rawName)
+                } else {
+                    otherGemini.add(rawName)
+                }
+            }
+
+            // Prefer newest flash models first, then other gemini generateContent models
+            return (flashCandidates.sortedDescending() + otherGemini.sortedDescending()).take(6)
+        }
 
         internal fun extractCandidateText(responseBody: String): String? {
             if (responseBody.isBlank()) return null
