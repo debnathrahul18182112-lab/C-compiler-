@@ -1,7 +1,7 @@
 {
-  "latestVersion": "1.7.0",
-  "latestVersionCode": 20,
-  "downloadUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-v1.7.0.apk",
+  "latestVersion": "1.7.1",
+  "latestVersionCode": 21,
+  "downloadUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-latest.apk",
   "releasePageUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest",
-  "releaseNotes": "Added My Programs (+ New Code File) in the drawer with custom renaming, editor filename pill quick-rename, and automatic local saving for all your custom C programs."
+  "releaseNotes": "Permanent Direct APK release link (C-Studio-latest.apk) + versioned release APK for seamless in-place updates and RahulHub direct download."
 }

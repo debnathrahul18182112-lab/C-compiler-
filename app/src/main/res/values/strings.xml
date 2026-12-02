@@ -152,4 +152,17 @@
     <string name="action_download_update">Download Update on GitHub</string>
     <string name="msg_already_up_to_date">You are on the latest version (%1$s)</string>
     <string name="msg_update_check_failed">Update check failed: %1$s</string>
+
+    <!-- Recent Saved Programs & Rename -->
+    <string name="drawer_section_recent">RECENT SAVED CODES</string>
+    <string name="recent_empty_hint">Run any code to auto-save it here. Tap any file to open or rename it.</string>
+    <string name="action_new_file">New File</string>
+    <string name="cd_rename_program">Rename program</string>
+    <string name="cd_delete_program">Delete saved program</string>
+    <string name="dialog_rename_title">Rename C File</string>
+    <string name="label_program_name">File name</string>
+    <string name="dialog_rename_hint">Spaces are replaced with underscores and .c is added automatically.</string>
+    <string name="msg_program_renamed">Renamed to %1$s</string>
+    <string name="msg_program_deleted">Deleted %1$s</string>
+    <string name="msg_program_loaded">Opened %1$s</string>
 </resources>

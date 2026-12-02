@@ -115,11 +115,13 @@ jobs:
           VER_CLEAN="${RAW_VER#v}"
           VER_CLEAN="${VER_CLEAN#-}"
           VER_CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts | head -n1)
-          APK_NAME="C-Studio-v${VER_CLEAN}.apk"
+          APK_VERSIONED="C-Studio-v${VER_CLEAN}.apk"
+          APK_LATEST="C-Studio-latest.apk"
           echo "version=$VER_CLEAN" >> "$GITHUB_OUTPUT"
           echo "version_code=$VER_CODE" >> "$GITHUB_OUTPUT"
-          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
-          echo "Building $APK_NAME (versionCode=$VER_CODE)"
+          echo "apk_versioned=$APK_VERSIONED" >> "$GITHUB_OUTPUT"
+          echo "apk_latest=$APK_LATEST" >> "$GITHUB_OUTPUT"
+          echo "Building $APK_VERSIONED and $APK_LATEST (versionCode=$VER_CODE)"
 
       - name: Build R8-minified signed Release APK
         env:
@@ -132,24 +134,48 @@ jobs:
           else
             gradle :app:assembleRelease --no-daemon
           fi
-          cp app/build/outputs/apk/release/app-release.apk "${{ steps.ver.outputs.apk_name }}"
-          ls -lh "${{ steps.ver.outputs.apk_name }}"
+          cp app/build/outputs/apk/release/app-release.apk "${{ steps.ver.outputs.apk_versioned }}"
+          cp app/build/outputs/apk/release/app-release.apk "${{ steps.ver.outputs.apk_latest }}"
+          ls -lh "${{ steps.ver.outputs.apk_versioned }}" "${{ steps.ver.outputs.apk_latest }}"
 
-      - name: Publish direct .apk to GitHub Releases (NO ZIP)
+      - name: Publish direct .apk assets to GitHub Releases (NO ZIP)
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLIC_RELEASE_REPO: ${{ vars.PUBLIC_RELEASE_REPO }}
+          RELEASE_PAT: ${{ secrets.RELEASE_PAT }}
+          CURRENT_REPO: ${{ github.repository }}
         run: |
           TAG="v${{ steps.ver.outputs.version }}"
-          APK_NAME="${{ steps.ver.outputs.apk_name }}"
-          RELEASE_NOTES="Direct APK download for C-Studio v${{ steps.ver.outputs.version }} (versionCode ${{ steps.ver.outputs.version_code }}). Fixed AI Error Fixer for sideloaded APKs (removed Firebase App Check, added optional Gemini API key in Settings + guaranteed Offline C Fixer fallback) and enabled R8 release shrinking. Signed with permanent release key for seamless in-place updates (no uninstall needed)."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_NAME" --clobber
-            gh release edit "$TAG" --latest \
-              --title "C-Studio v${{ steps.ver.outputs.version }} (Build #${{ github.run_number }})" \
+          APK_VERSIONED="${{ steps.ver.outputs.apk_versioned }}"
+          APK_LATEST="${{ steps.ver.outputs.apk_latest }}"
+
+          if [ -n "$PUBLIC_RELEASE_REPO" ] && [ -n "$RELEASE_PAT" ]; then
+            TARGET_REPO="$PUBLIC_RELEASE_REPO"
+            export GH_TOKEN="$RELEASE_PAT"
+            echo "Publishing release $TAG to configured public release repository: $TARGET_REPO"
+          else
+            TARGET_REPO="$CURRENT_REPO"
+            export GH_TOKEN="$DEFAULT_TOKEN"
+            if [ -n "$PUBLIC_RELEASE_REPO" ] && [ -z "$RELEASE_PAT" ]; then
+              echo "::warning::PUBLIC_RELEASE_REPO is set but RELEASE_PAT secret is missing; publishing to current repo ($TARGET_REPO) instead."
+            else
+              echo "Publishing release $TAG to current repository: $TARGET_REPO"
+            fi
+          fi
+
+          DIRECT_URL="https://github.com/${TARGET_REPO}/releases/latest/download/${APK_LATEST}"
+          RELEASE_TITLE="C-Studio v${{ steps.ver.outputs.version }} (Build #${{ github.run_number }})"
+          RELEASE_NOTES="Direct APK download for C-Studio v${{ steps.ver.outputs.version }} (versionCode ${{ steps.ver.outputs.version_code }}). Permanent Direct APK link: ${DIRECT_URL}. Includes both ${APK_VERSIONED} and ${APK_LATEST}, R8 release shrinking, and permanent release signing for seamless in-place updates (no uninstall needed)."
+
+          if gh release view "$TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_VERSIONED" "$APK_LATEST" --repo "$TARGET_REPO" --clobber
+            gh release edit "$TAG" --repo "$TARGET_REPO" --latest \
+              --title "$RELEASE_TITLE" \
               --notes "$RELEASE_NOTES"
           else
-            gh release create "$TAG" "$APK_NAME" \
+            gh release create "$TAG" "$APK_VERSIONED" "$APK_LATEST" \
+              --repo "$TARGET_REPO" \
               --latest \
-              --title "C-Studio v${{ steps.ver.outputs.version }} (Build #${{ github.run_number }})" \
+              --title "$RELEASE_TITLE" \
               --notes "$RELEASE_NOTES"
           fi

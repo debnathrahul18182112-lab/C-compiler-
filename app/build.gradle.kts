@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.cstudio.rdvnkx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 20
-    versionName = providers.gradleProperty("overrideVersionName").orNull ?: "1.7.0"
+    versionCode = 21
+    versionName = providers.gradleProperty("overrideVersionName").orNull ?: "1.7.1"
     val headerSubtitle = providers.gradleProperty("overrideHeaderSubtitle").orNull ?: "by Rahul Debnath"
     buildConfigField("String", "HEADER_SUBTITLE", "\"$headerSubtitle\"")
 
