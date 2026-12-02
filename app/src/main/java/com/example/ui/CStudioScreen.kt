@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -95,6 +96,7 @@ import com.example.ui.components.AiErrorFixSheet
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.ClearEditorConfirmDialog
 import com.example.ui.components.CodeEditorPane
+import com.example.ui.components.DeleteWorkspaceConfirmDialog
 import com.example.ui.components.NavigationDrawerContent
 import com.example.ui.components.OutputConsolePane
 import com.example.ui.components.QuickSymbolToolbar
@@ -102,6 +104,7 @@ import com.example.ui.components.SettingsBottomSheet
 import com.example.ui.components.SplashOverlay
 import com.example.ui.components.StdinPane
 import com.example.ui.components.TemplatesBottomSheet
+import com.example.ui.components.WorkspaceNameDialog
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedChrome
 import com.example.ui.theme.ErrorCrimson
@@ -211,9 +214,27 @@ fun CStudioScreen(
             drawerContent = {
                 NavigationDrawerContent(
                     currentFileName = uiState.fileName,
+                    savedWorkspaces = uiState.savedWorkspaces,
+                    activeWorkspaceId = uiState.activeWorkspaceId,
                     hasGeminiApiKey = uiState.geminiApiKey.isNotBlank(),
                     isCheckingUpdates = uiState.isCheckingUpdates,
                     availableUpdateVersion = uiState.availableUpdate?.latestVersionName,
+                    onCreateNewWorkspace = {
+                        scope.launch { drawerState.close() }
+                        viewModel.openCreateWorkspaceDialog()
+                    },
+                    onSelectWorkspace = { workspace ->
+                        scope.launch { drawerState.close() }
+                        viewModel.openSavedWorkspace(workspace.id)
+                    },
+                    onRenameWorkspace = { workspace ->
+                        scope.launch { drawerState.close() }
+                        viewModel.requestRenameWorkspace(workspace)
+                    },
+                    onDeleteWorkspace = { workspace ->
+                        scope.launch { drawerState.close() }
+                        viewModel.requestDeleteWorkspace(workspace)
+                    },
                     onSelectTemplate = { template ->
                         scope.launch { drawerState.close() }
                         viewModel.loadTemplate(template)
@@ -385,6 +406,15 @@ fun CStudioScreen(
                                     containerColor = ElevatedChrome
                                 ) {
                                     DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.action_new_code_file), color = ElectricCyan) },
+                                        leadingIcon = { Icon(Icons.Rounded.Add, null, tint = ElectricCyan) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            viewModel.openCreateWorkspaceDialog()
+                                        },
+                                        modifier = Modifier.testTag("menu_new_workspace")
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text(stringResource(R.string.action_templates), color = TextPrimary) },
                                         leadingIcon = { Icon(Icons.Rounded.ViewList, null, tint = ElectricCyan) },
                                         onClick = {
@@ -482,6 +512,7 @@ fun CStudioScreen(
                             ) {
                                 CodeEditorPane(
                                     fileName = uiState.fileName,
+                                    isAutoSavedWorkspace = uiState.activeWorkspaceId != null,
                                     codeFieldValue = uiState.codeFieldValue,
                                     fontSizeSp = uiState.fontSizeSp,
                                     errorLines = uiState.errorLines,
@@ -493,6 +524,7 @@ fun CStudioScreen(
                                     onSelectSuggestion = viewModel::applyAutocompleteSuggestion,
                                     onDismissAutocomplete = viewModel::dismissAutocomplete,
                                     onExplainAndFixError = viewModel::requestAiErrorFix,
+                                    onRenameFileClick = viewModel::requestRenameActiveFile,
                                     onDecreaseFontSize = viewModel::decreaseFontSize,
                                     onIncreaseFontSize = viewModel::increaseFontSize,
                                     modifier = Modifier.weight(1f)
@@ -645,6 +677,7 @@ fun CStudioScreen(
                                     WorkspaceTab.EDITOR -> {
                                         CodeEditorPane(
                                             fileName = uiState.fileName,
+                                            isAutoSavedWorkspace = uiState.activeWorkspaceId != null,
                                             codeFieldValue = uiState.codeFieldValue,
                                             fontSizeSp = uiState.fontSizeSp,
                                             errorLines = uiState.errorLines,
@@ -656,6 +689,7 @@ fun CStudioScreen(
                                             onSelectSuggestion = viewModel::applyAutocompleteSuggestion,
                                             onDismissAutocomplete = viewModel::dismissAutocomplete,
                                             onExplainAndFixError = viewModel::requestAiErrorFix,
+                                            onRenameFileClick = viewModel::requestRenameActiveFile,
                                             onDecreaseFontSize = viewModel::decreaseFontSize,
                                             onIncreaseFontSize = viewModel::increaseFontSize
                                         )
@@ -717,6 +751,50 @@ fun CStudioScreen(
 
         if (uiState.showAboutDialog) {
             AboutDeveloperDialog(onDismiss = viewModel::dismissAboutDialog)
+        }
+
+        if (uiState.showCreateWorkspaceDialog) {
+            WorkspaceNameDialog(
+                title = stringResource(R.string.dialog_new_file_title),
+                helperText = stringResource(R.string.dialog_new_file_helper),
+                confirmLabel = stringResource(R.string.action_create),
+                initialName = "",
+                allowBlankDefault = true,
+                onConfirm = viewModel::createNewWorkspace,
+                onDismiss = viewModel::dismissCreateWorkspaceDialog
+            )
+        }
+
+        val renameTarget = uiState.workspacePendingRename
+        if (renameTarget != null) {
+            WorkspaceNameDialog(
+                title = stringResource(R.string.dialog_rename_file_title),
+                helperText = stringResource(R.string.dialog_rename_file_helper),
+                confirmLabel = stringResource(R.string.action_rename),
+                initialName = renameTarget.name,
+                allowBlankDefault = false,
+                onConfirm = viewModel::confirmRenameWorkspace,
+                onDismiss = viewModel::dismissRenameDialog
+            )
+        } else if (uiState.showRenameActiveFileDialog) {
+            WorkspaceNameDialog(
+                title = stringResource(R.string.dialog_save_as_file_title),
+                helperText = stringResource(R.string.dialog_save_as_file_helper),
+                confirmLabel = stringResource(R.string.action_save),
+                initialName = uiState.fileName,
+                allowBlankDefault = false,
+                onConfirm = viewModel::confirmRenameWorkspace,
+                onDismiss = viewModel::dismissRenameDialog
+            )
+        }
+
+        val deleteTarget = uiState.workspacePendingDelete
+        if (deleteTarget != null) {
+            DeleteWorkspaceConfirmDialog(
+                workspaceName = deleteTarget.name,
+                onConfirm = viewModel::confirmDeleteWorkspace,
+                onDismiss = viewModel::dismissDeleteWorkspaceDialog
+            )
         }
 
         if (uiState.showClearConfirmDialog) {

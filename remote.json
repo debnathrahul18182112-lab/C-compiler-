@@ -1,7 +1,7 @@
 {
-  "latestVersion": "1.6.3",
-  "latestVersionCode": 19,
-  "downloadUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-v1.6.3.apk",
+  "latestVersion": "1.7.0",
+  "latestVersionCode": 20,
+  "downloadUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-v1.7.0.apk",
   "releasePageUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest",
-  "releaseNotes": "Upgraded AI Error Fixer to Gemini 4 (gemini-4-hydrogen default with automatic fallback chain), added Settings model selector, and ensured smooth x-goog-api-key auth for AQ.-prefixed AI Studio keys."
+  "releaseNotes": "Added My Programs (+ New Code File) in the drawer with custom renaming, editor filename pill quick-rename, and automatic local saving for all your custom C programs."
 }

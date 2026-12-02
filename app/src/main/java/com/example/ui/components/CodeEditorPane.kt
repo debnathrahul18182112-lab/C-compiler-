@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.CircularProgressIndicator
@@ -103,6 +104,7 @@ import kotlin.math.roundToInt
 @Composable
 fun CodeEditorPane(
     fileName: String,
+    isAutoSavedWorkspace: Boolean = false,
     codeFieldValue: TextFieldValue,
     fontSizeSp: Float,
     errorLines: Set<Int>,
@@ -114,6 +116,7 @@ fun CodeEditorPane(
     onSelectSuggestion: (AutocompleteSuggestion) -> Unit,
     onDismissAutocomplete: () -> Unit,
     onExplainAndFixError: (Int?) -> Unit,
+    onRenameFileClick: () -> Unit = {},
     onDecreaseFontSize: () -> Unit,
     onIncreaseFontSize: () -> Unit,
     modifier: Modifier = Modifier
@@ -177,14 +180,16 @@ fun CodeEditorPane(
             .fillMaxSize()
             .background(EditorSurface)
     ) {
-        // Editor Sub-Bar: Active file pill, Ln/Col indicator, Error count, and Font Size (+/-) adjuster
+        // Editor Sub-Bar: Active file pill (tap to rename), Ln/Col indicator, Error count, and Font Size (+/-) adjuster
         EditorStatusBar(
             fileName = fileName,
+            isAutoSavedWorkspace = isAutoSavedWorkspace,
             activeLine = activeLine,
             activeCol = activeCol,
             fontSizeSp = fontSizeSp,
             errorCount = errorLines.size,
             isAiCompleting = isAiCompleting,
+            onRenameFileClick = onRenameFileClick,
             onErrorBadgeClick = { onExplainAndFixError(errorLines.minOrNull()) },
             onDecreaseFontSize = onDecreaseFontSize,
             onIncreaseFontSize = onIncreaseFontSize
@@ -774,11 +779,13 @@ private fun AutocompletePopupCard(
 @Composable
 private fun EditorStatusBar(
     fileName: String,
+    isAutoSavedWorkspace: Boolean,
     activeLine: Int,
     activeCol: Int,
     fontSizeSp: Float,
     errorCount: Int,
     isAiCompleting: Boolean,
+    onRenameFileClick: () -> Unit,
     onErrorBadgeClick: () -> Unit,
     onDecreaseFontSize: () -> Unit,
     onIncreaseFontSize: () -> Unit
@@ -791,14 +798,18 @@ private fun EditorStatusBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left: File tab badge + Line/Col readout + clickable error chip
+        // Left: File tab badge (tappable to custom-rename) + Line/Col readout + clickable error chip
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = ElectricCyan.copy(alpha = 0.12f)
+                color = ElectricCyan.copy(alpha = 0.12f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onRenameFileClick)
+                    .testTag("editor_file_name_pill")
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -813,10 +824,29 @@ private fun EditorStatusBar(
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = fileName,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = ElectricCyan,
                             fontWeight = FontWeight.SemiBold
+                        ),
+                        modifier = Modifier.widthIn(max = 124.dp)
+                    )
+                    if (isAutoSavedWorkspace) {
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(RunEmerald)
                         )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.cd_rename_file),
+                        tint = ElectricCyan.copy(alpha = 0.8f),
+                        modifier = Modifier.size(11.dp)
                     )
                 }
             }

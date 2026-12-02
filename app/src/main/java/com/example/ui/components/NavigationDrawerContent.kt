@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,17 +12,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
@@ -30,6 +36,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
@@ -47,12 +54,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.CCodeTemplate
 import com.example.data.CodeTemplates
+import com.example.data.SavedWorkspace
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedChrome
 import com.example.ui.theme.ErrorCrimson
@@ -67,9 +76,15 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun NavigationDrawerContent(
     currentFileName: String,
+    savedWorkspaces: List<SavedWorkspace>,
+    activeWorkspaceId: String?,
     hasGeminiApiKey: Boolean,
     isCheckingUpdates: Boolean,
     availableUpdateVersion: String?,
+    onCreateNewWorkspace: () -> Unit,
+    onSelectWorkspace: (SavedWorkspace) -> Unit,
+    onRenameWorkspace: (SavedWorkspace) -> Unit,
+    onDeleteWorkspace: (SavedWorkspace) -> Unit,
     onSelectTemplate: (CCodeTemplate) -> Unit,
     onSaveExportFile: () -> Unit,
     onOpenFile: () -> Unit,
@@ -184,10 +199,98 @@ fun NavigationDrawerContent(
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = 10.dp)
             ) {
+                // MY PROGRAMS (User-created auto-saved custom C files)
+                DrawerSectionLabel(text = stringResource(R.string.drawer_section_my_programs))
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ElectricCyan.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.42f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onCreateNewWorkspace)
+                        .testTag("drawer_new_workspace_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.action_new_code_file),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = ElectricCyan
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = RunEmerald.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.workspace_autosave_badge),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = RunEmerald,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (savedWorkspaces.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.workspace_empty_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    savedWorkspaces.forEach { workspace ->
+                        val isSelected = activeWorkspaceId == workspace.id
+                        val lineCount = workspace.code.count { it == '\n' } + 1
+                        SavedWorkspaceRow(
+                            workspace = workspace,
+                            lineCount = lineCount,
+                            isSelected = isSelected,
+                            onSelect = { onSelectWorkspace(workspace) },
+                            onRename = { onRenameWorkspace(workspace) },
+                            onDelete = { onDeleteWorkspace(workspace) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 1.dp,
+                    color = HairlineBorder
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
                 DrawerSectionLabel(text = stringResource(R.string.drawer_section_templates))
 
                 CodeTemplates.all.forEach { template ->
-                    val isSelected = currentFileName == template.fileName
+                    val isSelected = activeWorkspaceId == null && currentFileName == template.fileName
                     NavigationDrawerItem(
                         label = {
                             Column {
@@ -413,6 +516,100 @@ fun NavigationDrawerContent(
                     text = displayVersion,
                     style = MaterialTheme.typography.labelSmall,
                     color = ElectricCyan
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedWorkspaceRow(
+    workspace: SavedWorkspace,
+    lineCount: Int,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val containerColor = if (isSelected) ElectricCyan.copy(alpha = 0.12f) else Color.Transparent
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onSelect)
+            .testTag("drawer_workspace_${workspace.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Description,
+                contentDescription = null,
+                tint = if (isSelected) ElectricCyan else TealAccent,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = workspace.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (isSelected) ElectricCyan else TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(RunEmerald)
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.workspace_auto_saved_subtitle, lineCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onRename,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("drawer_rename_workspace_${workspace.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.cd_rename_file),
+                    tint = TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("drawer_delete_workspace_${workspace.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = stringResource(R.string.cd_delete_file),
+                    tint = ErrorCrimson.copy(alpha = 0.85f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

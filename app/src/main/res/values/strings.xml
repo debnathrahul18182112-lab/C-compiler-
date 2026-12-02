@@ -40,9 +40,32 @@
     <string name="action_copy_output">Copy Output</string>
 
     <!-- Drawer Sections -->
+    <string name="drawer_section_my_programs">MY PROGRAMS</string>
     <string name="drawer_section_templates">ASSIGNMENT TEMPLATES</string>
     <string name="drawer_section_actions">FILE &amp; TOOLS</string>
     <string name="drawer_section_info">ABOUT</string>
+
+    <!-- Custom Saved Workspaces (My Programs) -->
+    <string name="action_new_code_file">New Code File</string>
+    <string name="workspace_autosave_badge">Auto-save</string>
+    <string name="workspace_auto_saved_subtitle">Auto-saved • %1$d lines</string>
+    <string name="workspace_empty_hint">Tap + New Code File to write &amp; auto-save your own C programs.</string>
+    <string name="dialog_new_file_title">New Code File</string>
+    <string name="dialog_new_file_helper">Give your C program a custom name. All code and stdin edits auto-save inside C-Studio.</string>
+    <string name="dialog_rename_file_title">Rename File</string>
+    <string name="dialog_rename_file_helper">Enter a custom name for this auto-saved C program.</string>
+    <string name="dialog_save_as_file_title">Save with Custom Name</string>
+    <string name="dialog_save_as_file_helper">Save the current editor code into My Programs with your custom name and auto-save enabled.</string>
+    <string name="dialog_delete_file_title">Delete Program?</string>
+    <string name="dialog_delete_file_message">Delete \"%1$s\" from My Programs? This cannot be undone.</string>
+    <string name="label_custom_file_name">Custom Name</string>
+    <string name="hint_custom_file_name">e.g., Lab 5, calculator.c, pattern</string>
+    <string name="action_create">Create</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="cd_rename_file">Rename file</string>
+    <string name="cd_delete_file">Delete saved file</string>
 
     <!-- Stdin -->
     <string name="stdin_header_title">Standard Input (stdin)</string>

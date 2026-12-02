@@ -447,4 +447,50 @@ class ExampleUnitTest {
         assertTrue(com.example.data.AiCodeAssistant.shouldRetryNextModel(503, "Service unavailable"))
         assertEquals(false, com.example.data.AiCodeAssistant.shouldRetryNextModel(401, "Invalid API key"))
     }
+
+    @Test
+    fun `saved workspace store serializes persists and generates unique custom names`() {
+        val ws1 = com.example.data.SavedWorkspace(
+            id = "ws-1",
+            name = "Lab 5 Bubble Sort",
+            code = "#include <stdio.h>\nint main(void) { return 0; }\n",
+            stdin = "5\n1 2 3 4 5",
+            updatedAtMillis = 1700000000000L
+        )
+        val ws2 = com.example.data.SavedWorkspace(
+            id = "ws-2",
+            name = "program_1.c",
+            code = com.example.data.SavedWorkspaceStore.DEFAULT_NEW_FILE_CODE,
+            stdin = "",
+            updatedAtMillis = 1700000001000L
+        )
+        val snapshot = com.example.data.SavedWorkspaceSnapshot(
+            activeWorkspaceId = ws1.id,
+            workspaces = listOf(ws1, ws2)
+        )
+
+        val rawJson = com.example.data.SavedWorkspaceStore.serializeSnapshot(snapshot)
+        val parsed = com.example.data.SavedWorkspaceStore.parseSnapshot(rawJson)
+        assertEquals(snapshot.activeWorkspaceId, parsed.activeWorkspaceId)
+        assertEquals(2, parsed.workspaces.size)
+        assertEquals("Lab 5 Bubble Sort", parsed.workspaces[0].name)
+        assertEquals("5\n1 2 3 4 5", parsed.workspaces[0].stdin)
+
+        assertEquals("program_2.c", com.example.data.SavedWorkspaceStore.generateNextDefaultName(listOf(ws1, ws2)))
+
+        val tempDir = java.nio.file.Files.createTempDirectory("cstudio_ws_test").toFile()
+        try {
+            val storeFile = java.io.File(tempDir, "workspaces.json")
+            val store = com.example.data.SavedWorkspaceStore(storeFile)
+            kotlinx.coroutines.runBlocking {
+                store.save(snapshot)
+                val reloaded = store.load()
+                assertEquals(ws1.id, reloaded.activeWorkspaceId)
+                assertEquals(2, reloaded.workspaces.size)
+                assertEquals(ws1.code, reloaded.workspaces[0].code)
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

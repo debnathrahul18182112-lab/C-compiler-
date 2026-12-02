@@ -51,13 +51,25 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.CCodeTemplate
 import com.example.data.CodeTemplates
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedChrome
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.ObsidianBase
+import com.example.ui.theme.RunEmerald
+import com.example.ui.theme.RunEmeraldDark
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.TealAccent
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -278,6 +290,146 @@ fun ClearEditorConfirmDialog(
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("cancel_clear_button")
+            ) {
+                Text(stringResource(R.string.action_cancel), color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+fun WorkspaceNameDialog(
+    title: String,
+    helperText: String,
+    confirmLabel: String,
+    initialName: String,
+    allowBlankDefault: Boolean = false,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var nameInput by remember(initialName) { mutableStateOf(initialName) }
+    val canConfirm = allowBlankDefault || nameInput.trim().isNotEmpty()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ElevatedChrome,
+        titleContentColor = TextPrimary,
+        textContentColor = TextSecondary,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = TextPrimary
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = helperText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { if (it.length <= 48) nameInput = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.label_custom_file_name)) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.hint_custom_file_name),
+                            color = TextMuted
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (canConfirm) onConfirm(nameInput)
+                        }
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ElectricCyan,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedLabelColor = ElectricCyan,
+                        unfocusedLabelColor = TextSecondary,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        cursorColor = ElectricCyan,
+                        focusedContainerColor = ObsidianBase,
+                        unfocusedContainerColor = ObsidianBase
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("workspace_name_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(nameInput) },
+                enabled = canConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = RunEmerald,
+                    contentColor = RunEmeraldDark,
+                    disabledContainerColor = RunEmerald.copy(alpha = 0.35f),
+                    disabledContentColor = RunEmeraldDark
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.testTag("workspace_name_confirm_button")
+            ) {
+                Text(confirmLabel, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("workspace_name_cancel_button")
+            ) {
+                Text(stringResource(R.string.action_cancel), color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+fun DeleteWorkspaceConfirmDialog(
+    workspaceName: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ElevatedChrome,
+        titleContentColor = TextPrimary,
+        textContentColor = TextSecondary,
+        title = {
+            Text(
+                text = stringResource(R.string.dialog_delete_file_title),
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.dialog_delete_file_message, workspaceName),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ErrorCrimson,
+                    contentColor = ObsidianBase
+                ),
+                modifier = Modifier.testTag("confirm_delete_workspace_button")
+            ) {
+                Text(stringResource(R.string.action_delete), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("cancel_delete_workspace_button")
             ) {
                 Text(stringResource(R.string.action_cancel), color = TextSecondary)
             }

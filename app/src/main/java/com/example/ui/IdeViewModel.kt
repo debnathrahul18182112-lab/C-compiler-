@@ -19,6 +19,9 @@ import com.example.data.CompilerRepository
 import com.example.data.CompilerResult
 import com.example.data.DiagnosticSeverity
 import com.example.data.EditorPreferences
+import com.example.data.SavedWorkspace
+import com.example.data.SavedWorkspaceSnapshot
+import com.example.data.SavedWorkspaceStore
 import com.example.data.UpdateCheckResult
 import com.example.editor.AutocompleteSuggestion
 import com.example.editor.CAutocompleteEngine
@@ -85,6 +88,12 @@ data class IdeUiState(
     val showClearConfirmDialog: Boolean = false,
     val showTemplatesSheet: Boolean = false,
     val showSettingsSheet: Boolean = false,
+    val savedWorkspaces: List<SavedWorkspace> = emptyList(),
+    val activeWorkspaceId: String? = null,
+    val showCreateWorkspaceDialog: Boolean = false,
+    val workspacePendingRename: SavedWorkspace? = null,
+    val showRenameActiveFileDialog: Boolean = false,
+    val workspacePendingDelete: SavedWorkspace? = null,
     val geminiApiKey: String = "",
     val geminiModel: String = AiCodeAssistant.DEFAULT_MODEL,
     val availableUpdate: AppUpdateInfo? = null,
@@ -100,6 +109,7 @@ class IdeViewModel(
 
     private val compilerRepository = CompilerRepository()
     private val editorPreferences = EditorPreferences(application.applicationContext)
+    private val workspaceStore = SavedWorkspaceStore(application.applicationContext)
     private val aiCodeAssistant = AiCodeAssistant()
     private val appUpdateChecker = AppUpdateChecker()
 
@@ -118,16 +128,35 @@ class IdeViewModel(
     private var aiAutocompleteJob: Job? = null
     private var aiFixJob: Job? = null
     private var updateCheckJob: Job? = null
+    private var workspaceAutoSaveJob: Job? = null
 
     init {
         viewModelScope.launch {
             val saved = editorPreferences.prefsFlow.first()
-            _uiState.update {
-                it.copy(
+            val workspaceSnapshot = workspaceStore.load()
+            val activeWorkspace = workspaceSnapshot.activeWorkspaceId?.let { activeId ->
+                workspaceSnapshot.workspaces.firstOrNull { it.id == activeId }
+            }
+            _uiState.update { state ->
+                val base = state.copy(
                     fontSizeSp = saved.fontSizeSp,
                     geminiApiKey = saved.geminiApiKey,
-                    geminiModel = saved.geminiModel
+                    geminiModel = saved.geminiModel,
+                    savedWorkspaces = workspaceSnapshot.workspaces
                 )
+                if (activeWorkspace != null) {
+                    base.copy(
+                        activeWorkspaceId = activeWorkspace.id,
+                        fileName = activeWorkspace.name,
+                        codeFieldValue = TextFieldValue(
+                            text = activeWorkspace.code,
+                            selection = TextRange(activeWorkspace.code.length)
+                        ),
+                        stdinText = activeWorkspace.stdin
+                    )
+                } else {
+                    base
+                }
             }
         }
         viewModelScope.launch {
@@ -247,6 +276,10 @@ class IdeViewModel(
             )
         }
 
+        if (textChanged) {
+            syncAndScheduleAutoSave()
+        }
+
         // Schedule debounced (~1.5s pause) Gemini context-aware next-line completion when API key is configured
         if (textChanged &&
             processed.selection.collapsed &&
@@ -336,6 +369,7 @@ class IdeViewModel(
                 canRedo = false
             )
         }
+        syncAndScheduleAutoSave()
     }
 
     fun dismissAutocomplete() {
@@ -372,6 +406,7 @@ class IdeViewModel(
                 canRedo = false
             )
         }
+        syncAndScheduleAutoSave()
     }
 
     fun undo() {
@@ -390,6 +425,7 @@ class IdeViewModel(
                 canRedo = redoStack.isNotEmpty()
             )
         }
+        syncAndScheduleAutoSave()
     }
 
     fun redo() {
@@ -408,14 +444,17 @@ class IdeViewModel(
                 canRedo = redoStack.isNotEmpty()
             )
         }
+        syncAndScheduleAutoSave()
     }
 
     fun onStdinChange(newStdin: String) {
         _uiState.update { it.copy(stdinText = newStdin) }
+        syncAndScheduleAutoSave()
     }
 
     fun clearStdin() {
         _uiState.update { it.copy(stdinText = "") }
+        syncAndScheduleAutoSave()
     }
 
     fun increaseFontSize() {
@@ -437,6 +476,7 @@ class IdeViewModel(
 
     fun loadTemplate(template: CCodeTemplate) {
         aiAutocompleteJob?.cancel()
+        syncAndScheduleAutoSave(immediate = true)
         val current = _uiState.value.codeFieldValue
         if (current.text != template.code) {
             pushUndoSnapshot(current)
@@ -445,6 +485,7 @@ class IdeViewModel(
         resetInteractiveSession()
         _uiState.update { state ->
             state.copy(
+                activeWorkspaceId = null,
                 fileName = template.fileName,
                 codeFieldValue = TextFieldValue(
                     text = template.code,
@@ -469,6 +510,7 @@ class IdeViewModel(
                 }
             )
         }
+        persistWorkspaceSnapshotImmediate()
         viewModelScope.launch {
             editorPreferences.saveFileName(template.fileName)
         }
@@ -476,6 +518,7 @@ class IdeViewModel(
 
     fun loadExternalFile(fileName: String, content: String) {
         aiAutocompleteJob?.cancel()
+        syncAndScheduleAutoSave(immediate = true)
         val current = _uiState.value.codeFieldValue
         pushUndoSnapshot(current)
         redoStack.clear()
@@ -483,6 +526,7 @@ class IdeViewModel(
         val cleanName = fileName.ifBlank { "program.c" }
         _uiState.update { state ->
             state.copy(
+                activeWorkspaceId = null,
                 fileName = cleanName,
                 codeFieldValue = TextFieldValue(
                     text = content,
@@ -501,6 +545,7 @@ class IdeViewModel(
                 snackbarMessage = "Loaded $cleanName"
             )
         }
+        persistWorkspaceSnapshotImmediate()
     }
 
     fun requestClearEditor() {
@@ -536,10 +581,12 @@ class IdeViewModel(
                 snackbarMessage = "Editor cleared"
             )
         }
+        syncAndScheduleAutoSave(immediate = true)
     }
 
     fun runCode() {
         dismissAutocomplete()
+        syncAndScheduleAutoSave(immediate = true)
         val snapshot = _uiState.value
         val code = snapshot.codeFieldValue.text
         val usesInput = code.isNotBlank() && CEditorHelper.usesStandardInput(code)
@@ -898,6 +945,7 @@ class IdeViewModel(
                 snackbarMessage = "Applied AI fix for Line ${fix.lineNumber} (tap Undo to revert)"
             )
         }
+        syncAndScheduleAutoSave(immediate = true)
     }
 
     fun dismissAiFixSheet() {
@@ -978,6 +1026,315 @@ class IdeViewModel(
         }
         viewModelScope.launch {
             editorPreferences.saveGeminiModel(normalized)
+        }
+    }
+
+    fun openCreateWorkspaceDialog() {
+        _uiState.update { it.copy(showCreateWorkspaceDialog = true) }
+    }
+
+    fun dismissCreateWorkspaceDialog() {
+        _uiState.update { it.copy(showCreateWorkspaceDialog = false) }
+    }
+
+    fun createNewWorkspace(rawName: String) {
+        aiAutocompleteJob?.cancel()
+        syncAndScheduleAutoSave(immediate = true)
+        val existing = _uiState.value.savedWorkspaces
+        val cleanName = rawName.trim().ifBlank {
+            SavedWorkspaceStore.generateNextDefaultName(existing)
+        }
+        val starterCode = SavedWorkspaceStore.DEFAULT_NEW_FILE_CODE
+        val cursorPos = starterCode.indexOf("    \n").let { if (it >= 0) it + 4 else starterCode.length }
+        val newWorkspace = SavedWorkspace(
+            name = cleanName,
+            code = starterCode,
+            stdin = "",
+            updatedAtMillis = System.currentTimeMillis()
+        )
+
+        undoStack.clear()
+        redoStack.clear()
+        resetInteractiveSession()
+
+        val updatedList = listOf(newWorkspace) + existing
+        _uiState.update { state ->
+            state.copy(
+                savedWorkspaces = updatedList,
+                activeWorkspaceId = newWorkspace.id,
+                fileName = newWorkspace.name,
+                codeFieldValue = TextFieldValue(
+                    text = starterCode,
+                    selection = TextRange(cursorPos)
+                ),
+                stdinText = "",
+                activeTab = WorkspaceTab.EDITOR,
+                executionState = ExecutionUiState.Idle,
+                errorLines = emptySet(),
+                warningLines = emptySet(),
+                errorDiagnostics = emptyMap(),
+                lastCompileErrorStderr = null,
+                autocompleteSuggestions = emptyList(),
+                isAiCompleting = false,
+                canUndo = false,
+                canRedo = false,
+                showCreateWorkspaceDialog = false,
+                snackbarMessage = "Created $cleanName (auto-save on)"
+            )
+        }
+        persistWorkspaceSnapshotImmediate()
+    }
+
+    fun openSavedWorkspace(workspaceId: String) {
+        if (_uiState.value.activeWorkspaceId == workspaceId) return
+        aiAutocompleteJob?.cancel()
+        syncAndScheduleAutoSave(immediate = true)
+        val target = _uiState.value.savedWorkspaces.firstOrNull { it.id == workspaceId } ?: return
+
+        undoStack.clear()
+        redoStack.clear()
+        resetInteractiveSession()
+
+        _uiState.update { state ->
+            state.copy(
+                activeWorkspaceId = target.id,
+                fileName = target.name,
+                codeFieldValue = TextFieldValue(
+                    text = target.code,
+                    selection = TextRange(target.code.length)
+                ),
+                stdinText = target.stdin,
+                activeTab = WorkspaceTab.EDITOR,
+                executionState = ExecutionUiState.Idle,
+                errorLines = emptySet(),
+                warningLines = emptySet(),
+                errorDiagnostics = emptyMap(),
+                lastCompileErrorStderr = null,
+                autocompleteSuggestions = emptyList(),
+                isAiCompleting = false,
+                canUndo = false,
+                canRedo = false,
+                snackbarMessage = "Opened ${target.name}"
+            )
+        }
+        persistWorkspaceSnapshotImmediate()
+    }
+
+    fun requestRenameWorkspace(workspace: SavedWorkspace) {
+        _uiState.update {
+            it.copy(
+                workspacePendingRename = workspace,
+                showRenameActiveFileDialog = false
+            )
+        }
+    }
+
+    fun requestRenameActiveFile() {
+        val state = _uiState.value
+        val activeWs = state.activeWorkspaceId?.let { id ->
+            state.savedWorkspaces.firstOrNull { it.id == id }
+        }
+        if (activeWs != null) {
+            _uiState.update {
+                it.copy(
+                    workspacePendingRename = activeWs,
+                    showRenameActiveFileDialog = false
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    workspacePendingRename = null,
+                    showRenameActiveFileDialog = true
+                )
+            }
+        }
+    }
+
+    fun dismissRenameDialog() {
+        _uiState.update {
+            it.copy(
+                workspacePendingRename = null,
+                showRenameActiveFileDialog = false
+            )
+        }
+    }
+
+    fun confirmRenameWorkspace(newRawName: String) {
+        val cleanName = newRawName.trim()
+        if (cleanName.isBlank()) {
+            dismissRenameDialog()
+            return
+        }
+        val state = _uiState.value
+        val target = state.workspacePendingRename
+        if (target != null) {
+            val now = System.currentTimeMillis()
+            val updatedList = state.savedWorkspaces.map { ws ->
+                if (ws.id == target.id) {
+                    val isCurrentlyActive = state.activeWorkspaceId == ws.id
+                    ws.copy(
+                        name = cleanName,
+                        code = if (isCurrentlyActive) state.codeFieldValue.text else ws.code,
+                        stdin = if (isCurrentlyActive) state.stdinText else ws.stdin,
+                        updatedAtMillis = now
+                    )
+                } else {
+                    ws
+                }
+            }
+            _uiState.update { current ->
+                current.copy(
+                    savedWorkspaces = updatedList,
+                    fileName = if (current.activeWorkspaceId == target.id) cleanName else current.fileName,
+                    workspacePendingRename = null,
+                    showRenameActiveFileDialog = false,
+                    snackbarMessage = "Renamed to $cleanName"
+                )
+            }
+            persistWorkspaceSnapshotImmediate()
+        } else if (state.showRenameActiveFileDialog) {
+            // Save the current template / imported buffer as a new auto-saved custom workspace
+            val newWorkspace = SavedWorkspace(
+                name = cleanName,
+                code = state.codeFieldValue.text,
+                stdin = state.stdinText,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            val updatedList = listOf(newWorkspace) + state.savedWorkspaces
+            _uiState.update { current ->
+                current.copy(
+                    savedWorkspaces = updatedList,
+                    activeWorkspaceId = newWorkspace.id,
+                    fileName = cleanName,
+                    workspacePendingRename = null,
+                    showRenameActiveFileDialog = false,
+                    snackbarMessage = "Saved as $cleanName (auto-save on)"
+                )
+            }
+            persistWorkspaceSnapshotImmediate()
+        }
+    }
+
+    fun requestDeleteWorkspace(workspace: SavedWorkspace) {
+        _uiState.update { it.copy(workspacePendingDelete = workspace) }
+    }
+
+    fun dismissDeleteWorkspaceDialog() {
+        _uiState.update { it.copy(workspacePendingDelete = null) }
+    }
+
+    fun confirmDeleteWorkspace() {
+        val state = _uiState.value
+        val target = state.workspacePendingDelete ?: return
+        val remaining = state.savedWorkspaces.filterNot { it.id == target.id }
+        val deletedActive = state.activeWorkspaceId == target.id
+
+        if (deletedActive) {
+            undoStack.clear()
+            redoStack.clear()
+            resetInteractiveSession()
+            val nextWorkspace = remaining.firstOrNull()
+            if (nextWorkspace != null) {
+                _uiState.update { current ->
+                    current.copy(
+                        savedWorkspaces = remaining,
+                        activeWorkspaceId = nextWorkspace.id,
+                        fileName = nextWorkspace.name,
+                        codeFieldValue = TextFieldValue(
+                            text = nextWorkspace.code,
+                            selection = TextRange(nextWorkspace.code.length)
+                        ),
+                        stdinText = nextWorkspace.stdin,
+                        executionState = ExecutionUiState.Idle,
+                        errorLines = emptySet(),
+                        warningLines = emptySet(),
+                        errorDiagnostics = emptyMap(),
+                        lastCompileErrorStderr = null,
+                        canUndo = false,
+                        canRedo = false,
+                        workspacePendingDelete = null,
+                        snackbarMessage = "Deleted ${target.name}"
+                    )
+                }
+            } else {
+                val fallback = CodeTemplates.helloWorld
+                _uiState.update { current ->
+                    current.copy(
+                        savedWorkspaces = remaining,
+                        activeWorkspaceId = null,
+                        fileName = fallback.fileName,
+                        codeFieldValue = TextFieldValue(
+                            text = fallback.code,
+                            selection = TextRange(fallback.code.length)
+                        ),
+                        stdinText = fallback.sampleStdin,
+                        executionState = ExecutionUiState.Idle,
+                        errorLines = emptySet(),
+                        warningLines = emptySet(),
+                        errorDiagnostics = emptyMap(),
+                        lastCompileErrorStderr = null,
+                        canUndo = false,
+                        canRedo = false,
+                        workspacePendingDelete = null,
+                        snackbarMessage = "Deleted ${target.name}"
+                    )
+                }
+            }
+        } else {
+            _uiState.update { current ->
+                current.copy(
+                    savedWorkspaces = remaining,
+                    workspacePendingDelete = null,
+                    snackbarMessage = "Deleted ${target.name}"
+                )
+            }
+        }
+        persistWorkspaceSnapshotImmediate()
+    }
+
+    private fun syncAndScheduleAutoSave(immediate: Boolean = false) {
+        val state = _uiState.value
+        val activeId = state.activeWorkspaceId ?: return
+        val currentCode = state.codeFieldValue.text
+        val currentStdin = state.stdinText
+        val now = System.currentTimeMillis()
+
+        val updatedList = state.savedWorkspaces.map { ws ->
+            if (ws.id == activeId) {
+                ws.copy(
+                    code = currentCode,
+                    stdin = currentStdin,
+                    updatedAtMillis = now
+                )
+            } else {
+                ws
+            }
+        }
+        _uiState.update { it.copy(savedWorkspaces = updatedList) }
+
+        val snapshot = SavedWorkspaceSnapshot(
+            activeWorkspaceId = activeId,
+            workspaces = updatedList
+        )
+        workspaceAutoSaveJob?.cancel()
+        workspaceAutoSaveJob = viewModelScope.launch {
+            if (!immediate) {
+                delay(350L)
+            }
+            workspaceStore.save(snapshot)
+        }
+    }
+
+    private fun persistWorkspaceSnapshotImmediate() {
+        val state = _uiState.value
+        val snapshot = SavedWorkspaceSnapshot(
+            activeWorkspaceId = state.activeWorkspaceId,
+            workspaces = state.savedWorkspaces
+        )
+        workspaceAutoSaveJob?.cancel()
+        workspaceAutoSaveJob = viewModelScope.launch {
+            workspaceStore.save(snapshot)
         }
     }
 
