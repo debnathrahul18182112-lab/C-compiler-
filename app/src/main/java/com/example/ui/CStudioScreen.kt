@@ -91,6 +91,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.CompilerResult
 import com.example.editor.CEditorHelper
+import com.example.remote.DynamicLabsScreen
+import com.example.remote.EclipseRemoteManager
+import com.example.remote.EclipseRemoteUrlValidator
+import com.example.remote.MaintenanceGate
+import com.example.remote.RemoteBannerCard
 import com.example.ui.components.AboutDeveloperDialog
 import com.example.ui.components.AiErrorFixSheet
 import com.example.ui.components.AppUpdateDialog
@@ -128,12 +133,17 @@ fun CStudioScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val remoteManager = remember(context) { EclipseRemoteManager.getInstance(context) }
+    val remoteConfig by remoteManager.config.collectAsStateWithLifecycle()
+    val isRefreshingRemote by remoteManager.isRefreshing.collectAsStateWithLifecycle()
     val keyboardController = LocalSoftwareKeyboardController.current
     val codeUsesInput = remember(uiState.codeFieldValue.text) {
         CEditorHelper.usesStandardInput(uiState.codeFieldValue.text)
     }
 
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showLabsScreen by remember { mutableStateOf(false) }
+    var dismissedBannerSignature by remember { mutableStateOf<String?>(null) }
 
     // Android Storage Access Framework (SAF) — Save / Export .c File
     val exportCFileLauncher = rememberLauncherForActivityResult(
@@ -208,8 +218,17 @@ fun CStudioScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        ModalNavigationDrawer(
+    MaintenanceGate(
+        config = remoteConfig,
+        isRefreshing = isRefreshingRemote,
+        onRetry = {
+            scope.launch {
+                remoteManager.refresh(force = true)
+            }
+        }
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
                 NavigationDrawerContent(
@@ -266,6 +285,11 @@ fun CStudioScreen(
                     onOpenAboutDeveloper = {
                         scope.launch { drawerState.close() }
                         viewModel.openAboutDialog()
+                    },
+                    enabledLabsCount = remoteConfig.enabledModules.size,
+                    onOpenLabs = {
+                        scope.launch { drawerState.close() }
+                        showLabsScreen = true
                     }
                 )
             }
@@ -493,14 +517,39 @@ fun CStudioScreen(
                     )
                 }
             ) { innerPadding ->
-                BoxWithConstraints(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
                         .navigationBarsPadding()
                         .imePadding()
                 ) {
-                    val isExpandedScreen = maxWidth >= 780.dp
+                    val activeBanner = remoteConfig.activeBanner
+                    if (activeBanner != null && activeBanner.signature != dismissedBannerSignature) {
+                        RemoteBannerCard(
+                            banner = activeBanner,
+                            onActionClick = { url ->
+                                if (EclipseRemoteUrlValidator.isSafeHttpsUrl(url)) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                }
+                            },
+                            onDismiss = {
+                                dismissedBannerSignature = activeBanner.signature
+                            }
+                        )
+                    }
+
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        val isExpandedScreen = maxWidth >= 780.dp
 
                     if (isExpandedScreen) {
                         // Adaptive Tablet / Landscape Split IDE Layout
@@ -725,6 +774,7 @@ fun CStudioScreen(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -821,7 +871,12 @@ fun CStudioScreen(
                 onSaveApiKey = viewModel::saveGeminiApiKey,
                 onSelectModel = viewModel::selectGeminiModel,
                 onCheckForUpdates = { viewModel.checkForUpdates(userInitiated = true) },
-                onDismiss = viewModel::dismissSettingsSheet
+                onDismiss = viewModel::dismissSettingsSheet,
+                enabledLabsCount = remoteConfig.enabledModules.size,
+                onOpenLabs = {
+                    viewModel.dismissSettingsSheet()
+                    showLabsScreen = true
+                }
             )
         }
 
@@ -850,11 +905,20 @@ fun CStudioScreen(
             )
         }
 
+        // Dynamic Labs Full-Screen Sandboxed Overlay
+        if (showLabsScreen) {
+            DynamicLabsScreen(
+                modules = remoteConfig.enabledModules,
+                onClose = { showLabsScreen = false }
+            )
+        }
+
         // Branded Splash Overlay with "Developed by Rahul Debnath"
         SplashOverlay(
             visible = uiState.showSplash,
             onDismiss = viewModel::dismissSplash
         )
+        }
     }
 }
 

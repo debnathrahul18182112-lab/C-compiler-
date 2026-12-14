@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SaveAs
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
@@ -92,7 +93,9 @@ fun NavigationDrawerContent(
     onClearEditor: () -> Unit,
     onOpenSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
-    onOpenAboutDeveloper: () -> Unit
+    onOpenAboutDeveloper: () -> Unit,
+    enabledLabsCount: Int = 0,
+    onOpenLabs: () -> Unit = {}
 ) {
     ModalDrawerSheet(
         drawerContainerColor = ObsidianBase,
@@ -422,6 +425,42 @@ fun NavigationDrawerContent(
                         .padding(horizontal = 12.dp)
                         .testTag("drawer_settings_button")
                 )
+
+                if (enabledLabsCount > 0) {
+                    NavigationDrawerItem(
+                        label = {
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.eclipse_labs_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = if (enabledLabsCount == 1) {
+                                        stringResource(R.string.eclipse_labs_module_count_one)
+                                    } else {
+                                        stringResource(R.string.eclipse_labs_module_count_many, enabledLabsCount)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TealAccent
+                                )
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                Icons.Rounded.Science,
+                                contentDescription = null,
+                                tint = TealAccent
+                            )
+                        },
+                        selected = false,
+                        onClick = onOpenLabs,
+                        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .testTag("drawer_labs_button")
+                    )
+                }
 
                 NavigationDrawerItem(
                     label = {

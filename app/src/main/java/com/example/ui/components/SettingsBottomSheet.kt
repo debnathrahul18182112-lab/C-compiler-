@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Visibility
@@ -90,7 +91,9 @@ fun SettingsBottomSheet(
     onSaveApiKey: (String) -> Unit,
     onSelectModel: (String) -> Unit,
     onCheckForUpdates: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    enabledLabsCount: Int = 0,
+    onOpenLabs: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -542,6 +545,79 @@ fun SettingsBottomSheet(
                                 text = stringResource(R.string.action_check_updates),
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (availableUpdateVersion != null) RunEmerald else ElectricCyan
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (enabledLabsCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = ElevatedChrome,
+                    border = BorderStroke(1.dp, TealAccent.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Science,
+                                    contentDescription = null,
+                                    tint = TealAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.eclipse_labs_section_title),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = TextPrimary
+                                )
+                            }
+                            Text(
+                                text = if (enabledLabsCount == 1) {
+                                    stringResource(R.string.eclipse_labs_module_count_one)
+                                } else {
+                                    stringResource(R.string.eclipse_labs_module_count_many, enabledLabsCount)
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = TealAccent
+                            )
+                        }
+
+                        Text(
+                            text = stringResource(R.string.eclipse_labs_section_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+
+                        OutlinedButton(
+                            onClick = onOpenLabs,
+                            border = BorderStroke(1.dp, TealAccent.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_open_labs_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Science,
+                                contentDescription = null,
+                                tint = TealAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.eclipse_labs_open_button),
+                                fontWeight = FontWeight.SemiBold,
+                                color = TealAccent
                             )
                         }
                     }

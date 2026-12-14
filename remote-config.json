@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 21,
-  "latestVersionName": "1.7.1",
+  "latestVersionCode": 22,
+  "latestVersionName": "1.8.0",
   "apkUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-latest.apk",
   "releasePageUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest",
-  "releaseNotes": "Permanent Direct APK release link (C-Studio-latest.apk) + versioned release APK for seamless in-place updates and RahulHub direct download."
+  "releaseNotes": "Added offline-first Eclipse Core Remote Control (Maintenance Mode, live banners, feature flags, remote variables) and sandboxed Dynamic Labs modules."
 }

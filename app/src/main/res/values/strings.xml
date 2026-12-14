@@ -165,4 +165,28 @@
     <string name="msg_program_renamed">Renamed to %1$s</string>
     <string name="msg_program_deleted">Deleted %1$s</string>
     <string name="msg_program_loaded">Opened %1$s</string>
+
+    <!-- Eclipse Core Remote Control & Dynamic Labs -->
+    <string name="eclipse_maintenance_title">Scheduled Maintenance</string>
+    <string name="eclipse_maintenance_default_message">C-Studio is currently undergoing maintenance. Please check back shortly.</string>
+    <string name="eclipse_maintenance_retry">Check Again</string>
+    <string name="eclipse_maintenance_checking">Checking…</string>
+    <string name="eclipse_banner_open_link">Open</string>
+    <string name="eclipse_banner_dismiss_cd">Dismiss notice</string>
+    <string name="eclipse_labs_title">Labs</string>
+    <string name="eclipse_labs_subtitle">Experimental modules from Eclipse Core</string>
+    <string name="eclipse_labs_section_title">Eclipse Labs</string>
+    <string name="eclipse_labs_section_description">Try live interactive tools and experimental modules enabled remotely.</string>
+    <string name="eclipse_labs_open_button">Open Labs</string>
+    <string name="eclipse_labs_module_count_one">1 module active</string>
+    <string name="eclipse_labs_module_count_many">%1$d modules active</string>
+    <string name="eclipse_labs_empty_title">No Labs Active</string>
+    <string name="eclipse_labs_empty_message">No experimental modules are currently enabled.</string>
+    <string name="eclipse_labs_mode_web">Web Module</string>
+    <string name="eclipse_labs_mode_inline">Interactive Lab</string>
+    <string name="eclipse_labs_load_error">Unable to load this module. Check your connection and try again.</string>
+    <string name="eclipse_labs_blocked_url">Blocked an unsupported link for security.</string>
+    <string name="eclipse_labs_cd_back">Go back</string>
+    <string name="eclipse_labs_cd_reload">Reload module</string>
+    <string name="eclipse_labs_cd_close">Close Labs</string>
 </resources>
