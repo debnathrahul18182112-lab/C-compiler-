@@ -19,6 +19,7 @@ import com.example.data.CompilerRepository
 import com.example.data.CompilerResult
 import com.example.data.DiagnosticSeverity
 import com.example.data.EditorPreferences
+import com.example.data.OfflineCInterpreter
 import com.example.data.SavedWorkspace
 import com.example.data.SavedWorkspaceSnapshot
 import com.example.data.SavedWorkspaceStore
@@ -29,6 +30,7 @@ import com.example.editor.CEditorHelper
 import com.example.editor.OfflineCFixer
 import com.example.editor.QuickSymbolItem
 import com.example.editor.SuggestionKind
+import com.example.remote.EclipseRemoteManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -96,6 +98,7 @@ data class IdeUiState(
     val workspacePendingDelete: SavedWorkspace? = null,
     val geminiApiKey: String = "",
     val geminiModel: String = AiCodeAssistant.DEFAULT_MODEL,
+    val isCloudAiEnabled: Boolean = false,
     val availableUpdate: AppUpdateInfo? = null,
     val showUpdateDialog: Boolean = false,
     val isCheckingUpdates: Boolean = false,
@@ -112,6 +115,7 @@ class IdeViewModel(
     private val workspaceStore = SavedWorkspaceStore(application.applicationContext)
     private val aiCodeAssistant = AiCodeAssistant()
     private val appUpdateChecker = AppUpdateChecker()
+    private val remoteManager = EclipseRemoteManager.getInstance(application.applicationContext)
 
     private val _uiState = MutableStateFlow(IdeUiState())
     val uiState: StateFlow<IdeUiState> = _uiState.asStateFlow()
@@ -156,6 +160,14 @@ class IdeViewModel(
                     )
                 } else {
                     base
+                }
+            }
+        }
+        viewModelScope.launch {
+            remoteManager.config.collect { remoteCfg ->
+                val cloudAiFlag = remoteCfg.isFlagEnabled("ai_fixer_enabled", false)
+                _uiState.update { state ->
+                    if (state.isCloudAiEnabled == cloudAiFlag) state else state.copy(isCloudAiEnabled = cloudAiFlag)
                 }
             }
         }
@@ -280,10 +292,12 @@ class IdeViewModel(
             syncAndScheduleAutoSave()
         }
 
-        // Schedule debounced (~1.5s pause) Gemini context-aware next-line completion when API key is configured
+        // Schedule debounced (~1.5s pause) Gemini context-aware next-line completion ONLY when
+        // Cloud AI is explicitly enabled via Eclipse Core flag (ai_fixer_enabled = true) and API key is configured.
         if (textChanged &&
             processed.selection.collapsed &&
             processed.text.trim().length >= 12 &&
+            remoteManager.isFeatureEnabled("ai_fixer_enabled", false) &&
             _uiState.value.geminiApiKey.isNotBlank()
         ) {
             scheduleAiNextLineCompletion(
@@ -589,6 +603,19 @@ class IdeViewModel(
         syncAndScheduleAutoSave(immediate = true)
         val snapshot = _uiState.value
         val code = snapshot.codeFieldValue.text
+        val allowOnlineFallback = remoteManager.isFeatureEnabled("online_gcc_fallback", false)
+
+        if (!allowOnlineFallback) {
+            resetInteractiveSession()
+            executeBatch(
+                code = code,
+                stdin = snapshot.stdinText,
+                fileName = snapshot.fileName,
+                allowOnlineFallback = false
+            )
+            return
+        }
+
         val usesInput = code.isNotBlank() && CEditorHelper.usesStandardInput(code)
 
         if (usesInput) {
@@ -614,7 +641,8 @@ class IdeViewModel(
             executeBatch(
                 code = code,
                 stdin = snapshot.stdinText,
-                fileName = snapshot.fileName
+                fileName = snapshot.fileName,
+                allowOnlineFallback = true
             )
         }
     }
@@ -622,6 +650,27 @@ class IdeViewModel(
     fun submitTerminalInput(inputLine: String) {
         val snapshot = _uiState.value
         val code = snapshot.codeFieldValue.text
+        val allowOnlineFallback = remoteManager.isFeatureEnabled("online_gcc_fallback", false)
+
+        if (!allowOnlineFallback) {
+            val cleanLine = inputLine.trimEnd('\r', '\n')
+            val combinedStdin = if (snapshot.stdinText.isBlank()) {
+                cleanLine
+            } else {
+                "${snapshot.stdinText.trimEnd('\r', '\n')}\n$cleanLine"
+            }
+            _uiState.update { it.copy(stdinText = combinedStdin) }
+            syncAndScheduleAutoSave()
+            resetInteractiveSession()
+            executeBatch(
+                code = code,
+                stdin = combinedStdin,
+                fileName = snapshot.fileName,
+                allowOnlineFallback = false
+            )
+            return
+        }
+
         val currentExec = snapshot.executionState
 
         if (currentExec is ExecutionUiState.InteractiveSession && activeSessionSeed != null) {
@@ -667,6 +716,10 @@ class IdeViewModel(
     ) {
         runJob?.cancel()
         val combinedStdin = if (turns.isEmpty()) "" else turns.joinToString("\n") + "\n"
+        val maxSteps = remoteManager.getVar("offline_max_steps", "500000")
+            .toLongOrNull() ?: OfflineCInterpreter.DEFAULT_MAX_STEPS
+        val timeoutMs = remoteManager.getVar("offline_timeout_ms", "5000")
+            .toLongOrNull() ?: OfflineCInterpreter.DEFAULT_TIMEOUT_MS
 
         runJob = viewModelScope.launch {
             _uiState.update { state ->
@@ -696,7 +749,10 @@ class IdeViewModel(
                 stdin = combinedStdin,
                 fileName = fileName,
                 interactiveSessionSeed = seed,
-                submittedTurns = turns
+                submittedTurns = turns,
+                offlineMaxSteps = maxSteps,
+                offlineTimeoutMs = timeoutMs,
+                allowOnlineFallback = true
             )
 
             applyCompilerResult(
@@ -708,9 +764,18 @@ class IdeViewModel(
         }
     }
 
-    private fun executeBatch(code: String, stdin: String, fileName: String) {
+    private fun executeBatch(
+        code: String,
+        stdin: String,
+        fileName: String,
+        allowOnlineFallback: Boolean = false
+    ) {
         runJob?.cancel()
         val normalizedStdin = if (stdin.isNotEmpty() && !stdin.endsWith("\n")) "$stdin\n" else stdin
+        val maxSteps = remoteManager.getVar("offline_max_steps", "500000")
+            .toLongOrNull() ?: OfflineCInterpreter.DEFAULT_MAX_STEPS
+        val timeoutMs = remoteManager.getVar("offline_timeout_ms", "5000")
+            .toLongOrNull() ?: OfflineCInterpreter.DEFAULT_TIMEOUT_MS
 
         runJob = viewModelScope.launch {
             _uiState.update {
@@ -726,7 +791,10 @@ class IdeViewModel(
             val result = compilerRepository.compileAndRun(
                 code = code,
                 stdin = normalizedStdin,
-                fileName = fileName
+                fileName = fileName,
+                offlineMaxSteps = maxSteps,
+                offlineTimeoutMs = timeoutMs,
+                allowOnlineFallback = allowOnlineFallback
             )
 
             applyCompilerResult(
@@ -818,11 +886,12 @@ class IdeViewModel(
 
         val resolvedFocusLine = focusLine ?: state.errorLines.minOrNull()
         val language = state.aiExplanationLanguage
+        val cloudAiEnabled = remoteManager.isFeatureEnabled("ai_fixer_enabled", false)
         val apiKey = state.geminiApiKey.trim()
         aiFixJob?.cancel()
 
         // 1. Instant Offline Fix for common C errors (0ms latency, works without internet or API key)
-        if (!forceCloudAi) {
+        if (!forceCloudAi || !cloudAiEnabled) {
             val offlineFix = OfflineCFixer.tryFix(
                 code = code,
                 gccErrorOutput = stderr,
@@ -842,15 +911,20 @@ class IdeViewModel(
             }
         }
 
-        // 2. If no Gemini API key is set, immediately use OfflineCFixer + GCC parser fallback
-        if (apiKey.isBlank()) {
+        // 2. If Cloud AI is disabled (default) or no Gemini API key is set, stay 100% offline
+        if (!cloudAiEnabled || apiKey.isBlank()) {
+            val note = if (!cloudAiEnabled) {
+                "Instant Offline C Fixer is active."
+            } else {
+                "Using Offline C Fixer. Add a Gemini API key in Settings for cloud Gemini AI."
+            }
             val fallbackFix = OfflineCFixer.buildFallbackFix(
                 code = code,
                 gccErrorOutput = stderr,
                 diagnostics = diagnostics,
                 focusLine = resolvedFocusLine,
                 language = language,
-                fallbackNote = "Using Offline C Fixer. Add a free Gemini API key in Settings for cloud Gemini AI."
+                fallbackNote = note
             )
             _uiState.update {
                 it.copy(
@@ -942,7 +1016,7 @@ class IdeViewModel(
                 aiFixState = AiFixUiState.Idle,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = false,
-                snackbarMessage = "Applied AI fix for Line ${fix.lineNumber} (tap Undo to revert)"
+                snackbarMessage = "Applied fix for Line ${fix.lineNumber} (tap Undo to revert)"
             )
         }
         syncAndScheduleAutoSave(immediate = true)

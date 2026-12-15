@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,12 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.editor.CEditorHelper
 import com.example.editor.QuickSymbolItem
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedChrome
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.TextPrimary
 
 @Composable
 fun QuickSymbolToolbar(
@@ -46,14 +42,15 @@ fun QuickSymbolToolbar(
 ) {
     val scrollState = rememberScrollState()
     val haptic = LocalHapticFeedback.current
+    val colors = MaterialTheme.colorScheme
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(ElevatedChrome)
+            .background(colors.surface)
             .testTag("quick_symbol_toolbar")
     ) {
-        HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -66,11 +63,12 @@ fun QuickSymbolToolbar(
                 val isSpecialKey = symbol.id == "tab" || symbol.id == "newline_escape"
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (isSpecialKey) ElectricCyan.copy(alpha = 0.14f) else SurfaceContainerHigh,
+                    color = if (isSpecialKey) colors.primaryContainer else colors.surfaceVariant,
                     border = BorderStroke(
                         width = 1.dp,
-                        color = if (isSpecialKey) ElectricCyan.copy(alpha = 0.35f) else HairlineBorder
+                        color = if (isSpecialKey) colors.primary.copy(alpha = 0.55f) else colors.outline
                     ),
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .height(40.dp)
                         .widthIn(min = 44.dp)
@@ -92,7 +90,7 @@ fun QuickSymbolToolbar(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isSpecialKey) ElectricCyan else TextPrimary
+                                color = if (isSpecialKey) colors.onPrimaryContainer else colors.onSurface
                             )
                         )
                     }

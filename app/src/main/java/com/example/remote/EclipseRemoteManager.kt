@@ -42,6 +42,14 @@ class EclipseRemoteManager private constructor(context: Context) {
     private val lastRefreshAttemptMs = AtomicLong(0L)
     private val fetchInFlight = AtomicBoolean(false)
 
+    fun isFeatureEnabled(key: String, defaultValue: Boolean = false): Boolean {
+        return _config.value.isFlagEnabled(key, defaultValue)
+    }
+
+    fun getVar(key: String, defaultValue: String = ""): String {
+        return _config.value.getVar(key, defaultValue)
+    }
+
     fun refreshInBackground(scope: CoroutineScope, force: Boolean = false) {
         scope.launch {
             refresh(force = force)

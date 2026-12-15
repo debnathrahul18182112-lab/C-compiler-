@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,240 +12,275 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.CCodeTemplate
 import com.example.data.CodeTemplates
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.input.ImeAction
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedChrome
-import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.ObsidianBase
-import com.example.ui.theme.RunEmerald
-import com.example.ui.theme.RunEmeraldDark
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.TealAccent
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.LocalCStudioColors
+
+@Composable
+private fun OpaqueCStudioDialog(
+    onDismiss: () -> Unit,
+    testTagName: String,
+    content: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.65f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colors.surface,
+                contentColor = colors.onSurface,
+                border = BorderStroke(1.dp, colors.outline),
+                tonalElevation = 0.dp,
+                shadowElevation = 16.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .testTag(testTagName)
+            ) {
+                content()
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AboutDeveloperDialog(
     onDismiss: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ElevatedChrome,
-            border = BorderStroke(1.dp, HairlineBorder),
-            shadowElevation = 16.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("about_developer_dialog")
-        ) {
-            Column {
-                // Visual Banner Header
+    val colors = MaterialTheme.colorScheme
+    OpaqueCStudioDialog(
+        onDismiss = onDismiss,
+        testTagName = "about_developer_dialog"
+    ) {
+        Column {
+            // Visual Banner Header
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(126.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_drawer_banner),
+                    contentDescription = stringResource(R.string.cd_drawer_banner),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(126.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_drawer_banner),
-                        contentDescription = stringResource(R.string.cd_drawer_banner),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        ObsidianBase.copy(alpha = 0.35f),
-                                        ElevatedChrome
-                                    )
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    colors.background.copy(alpha = 0.4f),
+                                    colors.surface
                                 )
                             )
-                    )
-                    Row(
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_cstudio_launcher_icon),
+                        contentDescription = stringResource(R.string.cd_app_logo),
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.version_label_format, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Highlighted Developer Credit Card
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceVariant,
+                    border = BorderStroke(1.dp, colors.outline),
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_cstudio_launcher_icon),
-                            contentDescription = stringResource(R.string.cd_app_logo),
+                        Box(
                             modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Verified,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.headlineSmall.copy(
+                                text = stringResource(R.string.developed_by_credit),
+                                style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = TextPrimary
+                                color = colors.secondary,
+                                modifier = Modifier.testTag("about_dialog_developer_credit")
                             )
                             Text(
-                                text = stringResource(R.string.version_label_format, BuildConfig.VERSION_NAME),
+                                text = stringResource(R.string.developer_role),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = colors.onSurfaceVariant
                             )
                         }
                     }
                 }
 
-                Column(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                Text(
+                    text = stringResource(R.string.dialog_about_bio),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Highlighted Developer Credit Card
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = ObsidianBase,
-                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(ElectricCyan.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Verified,
-                                    contentDescription = null,
-                                    tint = ElectricCyan,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.developed_by_credit),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = ElectricCyan,
-                                    modifier = Modifier.testTag("about_dialog_developer_credit")
-                                )
-                                Text(
-                                    text = stringResource(R.string.developer_role),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(R.string.dialog_about_bio),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
-                    )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            "Kotlin",
-                            "Jetpack Compose",
-                            "GCC C17 Engine",
-                            "Smart Autocomplete",
-                            "Gemini AI Fixer",
-                            "SAF .c Export"
-                        ).forEach { tech ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = SurfaceContainerHigh,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Text(
-                                    text = tech,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TealAccent,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Button(
-                            onClick = onDismiss,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ElectricCyan,
-                                contentColor = ObsidianBase
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.testTag("about_dialog_close_button")
+                    listOf(
+                        "Kotlin",
+                        "Jetpack Compose",
+                        "Offline C11 Engine",
+                        "Smart Autocomplete",
+                        "Instant Error Fixer",
+                        "SAF .c Export"
+                    ).forEach { tech ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.surfaceVariant,
+                            border = BorderStroke(1.dp, colors.outline),
+                            tonalElevation = 0.dp
                         ) {
                             Text(
-                                text = stringResource(R.string.action_close),
-                                fontWeight = FontWeight.SemiBold
+                                text = tech,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             )
                         }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("about_dialog_close_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_close),
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
@@ -257,44 +293,53 @@ fun ClearEditorConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = ElevatedChrome,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
-        title = {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
+    OpaqueCStudioDialog(
+        onDismiss = onDismiss,
+        testTagName = "clear_editor_confirm_dialog"
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             Text(
                 text = stringResource(R.string.dialog_clear_title),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.onSurface
             )
-        },
-        text = {
             Text(
                 text = stringResource(R.string.dialog_clear_message),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant
             )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ErrorCrimson,
-                    contentColor = ObsidianBase
-                ),
-                modifier = Modifier.testTag("confirm_clear_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.action_clear), fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("cancel_clear_button")
-            ) {
-                Text(stringResource(R.string.action_cancel), color = TextSecondary)
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("cancel_clear_button")
+                ) {
+                    Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onConfirm,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ext.diagnosticError,
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("confirm_clear_button")
+                ) {
+                    Text(stringResource(R.string.action_clear), fontWeight = FontWeight.Bold)
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -307,88 +352,93 @@ fun WorkspaceNameDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
     var nameInput by remember(initialName) { mutableStateOf(initialName) }
     val canConfirm = allowBlankDefault || nameInput.trim().isNotEmpty()
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = ElevatedChrome,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
-        title = {
+    OpaqueCStudioDialog(
+        onDismiss = onDismiss,
+        testTagName = "workspace_name_dialog"
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.onSurface
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = helperText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { if (it.length <= 48) nameInput = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.label_custom_file_name)) },
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.hint_custom_file_name),
-                            color = TextMuted
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (canConfirm) onConfirm(nameInput)
-                        }
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ElectricCyan,
-                        unfocusedBorderColor = HairlineBorder,
-                        focusedLabelColor = ElectricCyan,
-                        unfocusedLabelColor = TextSecondary,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        cursorColor = ElectricCyan,
-                        focusedContainerColor = ObsidianBase,
-                        unfocusedContainerColor = ObsidianBase
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("workspace_name_input")
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(nameInput) },
-                enabled = canConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RunEmerald,
-                    contentColor = RunEmeraldDark,
-                    disabledContainerColor = RunEmerald.copy(alpha = 0.35f),
-                    disabledContentColor = RunEmeraldDark
+            Text(
+                text = helperText,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = nameInput,
+                onValueChange = { if (it.length <= 48) nameInput = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.label_custom_file_name)) },
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.hint_custom_file_name),
+                        color = ext.textMuted
+                    )
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (canConfirm) onConfirm(nameInput)
+                    }
                 ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.testTag("workspace_name_confirm_button")
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.primary,
+                    unfocusedBorderColor = colors.outline,
+                    focusedLabelColor = colors.primary,
+                    unfocusedLabelColor = colors.onSurfaceVariant,
+                    focusedTextColor = colors.onSurface,
+                    unfocusedTextColor = colors.onSurface,
+                    cursorColor = colors.primary,
+                    focusedContainerColor = colors.background,
+                    unfocusedContainerColor = colors.background
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("workspace_name_input")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(confirmLabel, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("workspace_name_cancel_button")
-            ) {
-                Text(stringResource(R.string.action_cancel), color = TextSecondary)
+                OutlinedButton(
+                    onClick = onDismiss,
+                    border = BorderStroke(1.dp, colors.outline),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("workspace_name_cancel_button")
+                ) {
+                    Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { onConfirm(nameInput) },
+                    enabled = canConfirm,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                        disabledContainerColor = colors.primary.copy(alpha = 0.35f),
+                        disabledContentColor = colors.onPrimary
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("workspace_name_confirm_button")
+                ) {
+                    Text(confirmLabel, fontWeight = FontWeight.Bold)
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -397,44 +447,53 @@ fun DeleteWorkspaceConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = ElevatedChrome,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
-        title = {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
+    OpaqueCStudioDialog(
+        onDismiss = onDismiss,
+        testTagName = "delete_workspace_confirm_dialog"
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             Text(
                 text = stringResource(R.string.dialog_delete_file_title),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.onSurface
             )
-        },
-        text = {
             Text(
                 text = stringResource(R.string.dialog_delete_file_message, workspaceName),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant
             )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ErrorCrimson,
-                    contentColor = ObsidianBase
-                ),
-                modifier = Modifier.testTag("confirm_delete_workspace_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.action_delete), fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("cancel_delete_workspace_button")
-            ) {
-                Text(stringResource(R.string.action_cancel), color = TextSecondary)
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("cancel_delete_workspace_button")
+                ) {
+                    Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onConfirm,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ext.diagnosticError,
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("confirm_delete_workspace_button")
+                ) {
+                    Text(stringResource(R.string.action_delete), fontWeight = FontWeight.Bold)
+                }
             }
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -444,12 +503,15 @@ fun TemplatesBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = MaterialTheme.colorScheme
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianBase,
-        contentColor = TextPrimary
+        containerColor = colors.surface,
+        contentColor = colors.onSurface,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = 0.65f)
     ) {
         Column(
             modifier = Modifier
@@ -462,13 +524,13 @@ fun TemplatesBottomSheet(
         ) {
             Text(
                 text = stringResource(R.string.action_templates),
-                style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.onSurface
             )
             Text(
                 text = "Pick a ready-to-run college assignment starter template. Templates with scanf() also pre-fill sample stdin.",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = colors.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -476,8 +538,9 @@ fun TemplatesBottomSheet(
             CodeTemplates.all.forEach { template ->
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = ElevatedChrome,
-                    border = BorderStroke(1.dp, HairlineBorder),
+                    color = colors.surfaceVariant,
+                    border = BorderStroke(1.dp, colors.outline),
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
@@ -494,13 +557,13 @@ fun TemplatesBottomSheet(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(ElectricCyan.copy(alpha = 0.14f)),
+                                .background(colors.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Code,
                                 contentDescription = null,
-                                tint = ElectricCyan,
+                                tint = colors.onPrimaryContainer,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -513,16 +576,17 @@ fun TemplatesBottomSheet(
                                 Text(
                                     text = template.title,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = TextPrimary
+                                    color = colors.onSurface
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = TealAccent.copy(alpha = 0.14f)
+                                    color = colors.primaryContainer,
+                                    tonalElevation = 0.dp
                                 ) {
                                     Text(
                                         text = template.categoryTag,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            color = TealAccent
+                                            color = colors.onPrimaryContainer
                                         ),
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
@@ -532,13 +596,13 @@ fun TemplatesBottomSheet(
                             Text(
                                 text = template.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = colors.onSurfaceVariant
                             )
                         }
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = null,
-                            tint = TextSecondary
+                            tint = colors.onSurfaceVariant
                         )
                     }
                 }

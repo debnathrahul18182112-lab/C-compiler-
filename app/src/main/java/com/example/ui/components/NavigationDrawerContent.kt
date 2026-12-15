@@ -63,22 +63,16 @@ import com.example.R
 import com.example.data.CCodeTemplate
 import com.example.data.CodeTemplates
 import com.example.data.SavedWorkspace
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedChrome
-import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.ObsidianBase
-import com.example.ui.theme.RunEmerald
-import com.example.ui.theme.TealAccent
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.LocalCStudioColors
 
 @Composable
 fun NavigationDrawerContent(
     currentFileName: String,
     savedWorkspaces: List<SavedWorkspace>,
     activeWorkspaceId: String?,
+    activeThemeMode: AppThemeMode,
+    isCloudAiEnabled: Boolean,
     hasGeminiApiKey: Boolean,
     isCheckingUpdates: Boolean,
     availableUpdateVersion: String?,
@@ -97,9 +91,13 @@ fun NavigationDrawerContent(
     enabledLabsCount: Int = 0,
     onOpenLabs: () -> Unit = {}
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     ModalDrawerSheet(
-        drawerContainerColor = ObsidianBase,
-        drawerContentColor = TextPrimary,
+        drawerContainerColor = colors.surface,
+        drawerContentColor = colors.onSurface,
+        drawerTonalElevation = 0.dp,
         modifier = Modifier
             .width(310.dp)
             .testTag("navigation_drawer")
@@ -127,8 +125,8 @@ fun NavigationDrawerContent(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    ObsidianBase.copy(alpha = 0.45f),
-                                    ObsidianBase.copy(alpha = 0.94f)
+                                    colors.background.copy(alpha = 0.48f),
+                                    colors.surface.copy(alpha = 0.96f)
                                 )
                             )
                         )
@@ -152,12 +150,12 @@ fun NavigationDrawerContent(
                             Text(
                                 text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.titleLarge,
-                                color = TextPrimary
+                                color = colors.onSurface
                             )
                             Text(
                                 text = stringResource(R.string.app_tagline),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = colors.onSurfaceVariant
                             )
                         }
                     }
@@ -166,8 +164,9 @@ fun NavigationDrawerContent(
 
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = ElectricCyan.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
+                        color = colors.primaryContainer,
+                        border = BorderStroke(1.dp, colors.outline),
+                        tonalElevation = 0.dp,
                         modifier = Modifier.testTag("drawer_developer_credit")
                     ) {
                         Row(
@@ -177,7 +176,7 @@ fun NavigationDrawerContent(
                             Icon(
                                 imageVector = Icons.Rounded.Person,
                                 contentDescription = null,
-                                tint = ElectricCyan,
+                                tint = colors.onPrimaryContainer,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -185,7 +184,7 @@ fun NavigationDrawerContent(
                                 text = stringResource(R.string.developed_by_credit),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = ElectricCyan
+                                    color = colors.onPrimaryContainer
                                 )
                             )
                         }
@@ -193,7 +192,7 @@ fun NavigationDrawerContent(
                 }
             }
 
-            HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+            HorizontalDivider(thickness = 1.dp, color = colors.outline)
 
             // Scrollable Drawer Body
             Column(
@@ -202,13 +201,13 @@ fun NavigationDrawerContent(
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = 10.dp)
             ) {
-                // MY PROGRAMS (User-created auto-saved custom C files)
                 DrawerSectionLabel(text = stringResource(R.string.drawer_section_my_programs))
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = ElectricCyan.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.42f)),
+                    color = colors.primaryContainer,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)),
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 4.dp)
@@ -231,7 +230,7 @@ fun NavigationDrawerContent(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = ElectricCyan,
+                                tint = colors.onPrimaryContainer,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
@@ -239,12 +238,13 @@ fun NavigationDrawerContent(
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = ElectricCyan
+                                color = colors.onPrimaryContainer
                             )
                         }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = RunEmerald.copy(alpha = 0.16f)
+                            color = ext.successContainer,
+                            tonalElevation = 0.dp
                         ) {
                             Text(
                                 text = stringResource(R.string.workspace_autosave_badge),
@@ -252,7 +252,7 @@ fun NavigationDrawerContent(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                color = RunEmerald,
+                                color = ext.success,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
@@ -263,7 +263,7 @@ fun NavigationDrawerContent(
                     Text(
                         text = stringResource(R.string.workspace_empty_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+                        color = ext.textMuted,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
                     )
                 } else {
@@ -286,7 +286,7 @@ fun NavigationDrawerContent(
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     thickness = 1.dp,
-                    color = HairlineBorder
+                    color = colors.outline
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -300,12 +300,12 @@ fun NavigationDrawerContent(
                                 Text(
                                     text = template.title,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = if (isSelected) ElectricCyan else TextPrimary
+                                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurface
                                 )
                                 Text(
                                     text = template.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
+                                    color = colors.onSurfaceVariant,
                                     maxLines = 1
                                 )
                             }
@@ -314,13 +314,13 @@ fun NavigationDrawerContent(
                             Icon(
                                 imageVector = Icons.Rounded.Code,
                                 contentDescription = null,
-                                tint = if (isSelected) ElectricCyan else TextSecondary
+                                tint = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant
                             )
                         },
                         selected = isSelected,
                         onClick = { onSelectTemplate(template) },
                         colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = ElectricCyan.copy(alpha = 0.12f),
+                            selectedContainerColor = colors.primaryContainer,
                             unselectedContainerColor = Color.Transparent
                         ),
                         modifier = Modifier
@@ -333,15 +333,15 @@ fun NavigationDrawerContent(
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     thickness = 1.dp,
-                    color = HairlineBorder
+                    color = colors.outline
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
                 DrawerSectionLabel(text = stringResource(R.string.drawer_section_actions))
 
                 NavigationDrawerItem(
-                    label = { Text(stringResource(R.string.action_save_export)) },
-                    icon = { Icon(Icons.Rounded.SaveAs, contentDescription = null, tint = TealAccent) },
+                    label = { Text(stringResource(R.string.action_save_export), color = colors.onSurface) },
+                    icon = { Icon(Icons.Rounded.SaveAs, contentDescription = null, tint = colors.secondary) },
                     selected = false,
                     onClick = onSaveExportFile,
                     colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
@@ -351,8 +351,8 @@ fun NavigationDrawerContent(
                 )
 
                 NavigationDrawerItem(
-                    label = { Text(stringResource(R.string.action_open_file)) },
-                    icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = TextSecondary) },
+                    label = { Text(stringResource(R.string.action_open_file), color = colors.onSurface) },
+                    icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = colors.onSurfaceVariant) },
                     selected = false,
                     onClick = onOpenFile,
                     colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
@@ -362,8 +362,8 @@ fun NavigationDrawerContent(
                 )
 
                 NavigationDrawerItem(
-                    label = { Text(stringResource(R.string.action_copy_code)) },
-                    icon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = TextSecondary) },
+                    label = { Text(stringResource(R.string.action_copy_code), color = colors.onSurface) },
+                    icon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = colors.onSurfaceVariant) },
                     selected = false,
                     onClick = onCopyCode,
                     colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
@@ -373,8 +373,8 @@ fun NavigationDrawerContent(
                 )
 
                 NavigationDrawerItem(
-                    label = { Text(stringResource(R.string.action_clear_editor), color = ErrorCrimson) },
-                    icon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = ErrorCrimson) },
+                    label = { Text(stringResource(R.string.action_clear_editor), color = ext.diagnosticError) },
+                    icon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = ext.diagnosticError) },
                     selected = false,
                     onClick = onClearEditor,
                     colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
@@ -387,11 +387,17 @@ fun NavigationDrawerContent(
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     thickness = 1.dp,
-                    color = HairlineBorder
+                    color = colors.outline
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
                 DrawerSectionLabel(text = stringResource(R.string.drawer_section_info))
+
+                val settingsSubtext = if (isCloudAiEnabled && hasGeminiApiKey) {
+                    "${activeThemeMode.displayName} • Cloud AI active"
+                } else {
+                    "${activeThemeMode.displayName} • Offline C Engine"
+                }
 
                 NavigationDrawerItem(
                     label = {
@@ -399,15 +405,12 @@ fun NavigationDrawerContent(
                             Text(
                                 text = stringResource(R.string.action_settings),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary
+                                color = colors.onSurface
                             )
                             Text(
-                                text = stringResource(
-                                    if (hasGeminiApiKey) R.string.settings_drawer_subtitle_cloud
-                                    else R.string.settings_drawer_subtitle_offline
-                                ),
+                                text = settingsSubtext,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (hasGeminiApiKey) RunEmerald else TextMuted
+                                color = colors.secondary
                             )
                         }
                     },
@@ -415,7 +418,7 @@ fun NavigationDrawerContent(
                         Icon(
                             Icons.Rounded.Settings,
                             contentDescription = null,
-                            tint = if (hasGeminiApiKey) RunEmerald else ElectricCyan
+                            tint = colors.primary
                         )
                     },
                     selected = false,
@@ -433,7 +436,7 @@ fun NavigationDrawerContent(
                                 Text(
                                     text = stringResource(R.string.eclipse_labs_title),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = TextPrimary
+                                    color = colors.onSurface
                                 )
                                 Text(
                                     text = if (enabledLabsCount == 1) {
@@ -442,7 +445,7 @@ fun NavigationDrawerContent(
                                         stringResource(R.string.eclipse_labs_module_count_many, enabledLabsCount)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TealAccent
+                                    color = colors.secondary
                                 )
                             }
                         },
@@ -450,7 +453,7 @@ fun NavigationDrawerContent(
                             Icon(
                                 Icons.Rounded.Science,
                                 contentDescription = null,
-                                tint = TealAccent
+                                tint = colors.secondary
                             )
                         },
                         selected = false,
@@ -468,7 +471,7 @@ fun NavigationDrawerContent(
                             Text(
                                 text = stringResource(R.string.action_check_updates),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary
+                                color = colors.onSurface
                             )
                             val updateSubtitle = when {
                                 isCheckingUpdates -> stringResource(R.string.update_checking_subtitle)
@@ -485,7 +488,7 @@ fun NavigationDrawerContent(
                             Text(
                                 text = updateSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (availableUpdateVersion != null) RunEmerald else TextMuted
+                                color = if (availableUpdateVersion != null) ext.success else ext.textMuted
                             )
                         }
                     },
@@ -493,7 +496,7 @@ fun NavigationDrawerContent(
                         Icon(
                             Icons.Rounded.SystemUpdate,
                             contentDescription = null,
-                            tint = if (availableUpdateVersion != null) RunEmerald else ElectricCyan
+                            tint = if (availableUpdateVersion != null) ext.success else colors.primary
                         )
                     },
                     selected = false,
@@ -510,16 +513,16 @@ fun NavigationDrawerContent(
                             Text(
                                 text = stringResource(R.string.action_about_developer),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary
+                                color = colors.onSurface
                             )
                             Text(
                                 text = stringResource(R.string.developer_name),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = ElectricCyan
+                                color = colors.secondary
                             )
                         }
                     },
-                    icon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = ElectricCyan) },
+                    icon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.primary) },
                     selected = false,
                     onClick = onOpenAboutDeveloper,
                     colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
@@ -530,11 +533,11 @@ fun NavigationDrawerContent(
             }
 
             // Pinned Drawer Footer
-            HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+            HorizontalDivider(thickness = 1.dp, color = colors.outline)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ElevatedChrome)
+                    .background(colors.surfaceVariant)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -544,7 +547,7 @@ fun NavigationDrawerContent(
                         fontWeight = FontWeight.Medium,
                         fontSize = 11.5.sp
                     ),
-                    color = TextSecondary
+                    color = colors.onSurfaceVariant
                 )
                 val displayVersion = if (BuildConfig.VERSION_NAME.startsWith("v", ignoreCase = true)) {
                     BuildConfig.VERSION_NAME
@@ -554,7 +557,7 @@ fun NavigationDrawerContent(
                 Text(
                     text = displayVersion,
                     style = MaterialTheme.typography.labelSmall,
-                    color = ElectricCyan
+                    color = colors.secondary
                 )
             }
         }
@@ -570,10 +573,14 @@ private fun SavedWorkspaceRow(
     onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val containerColor = if (isSelected) ElectricCyan.copy(alpha = 0.12f) else Color.Transparent
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+    val containerColor = if (isSelected) colors.primaryContainer else Color.Transparent
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = containerColor,
+        tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp)
@@ -591,7 +598,7 @@ private fun SavedWorkspaceRow(
             Icon(
                 imageVector = Icons.Rounded.Description,
                 contentDescription = null,
-                tint = if (isSelected) ElectricCyan else TealAccent,
+                tint = if (isSelected) colors.onPrimaryContainer else colors.secondary,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -603,7 +610,7 @@ private fun SavedWorkspaceRow(
                     Text(
                         text = workspace.name,
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (isSelected) ElectricCyan else TextPrimary,
+                        color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -613,14 +620,14 @@ private fun SavedWorkspaceRow(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(RunEmerald)
+                                .background(ext.success)
                         )
                     }
                 }
                 Text(
                     text = stringResource(R.string.workspace_auto_saved_subtitle, lineCount),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -634,7 +641,7 @@ private fun SavedWorkspaceRow(
                 Icon(
                     imageVector = Icons.Rounded.Edit,
                     contentDescription = stringResource(R.string.cd_rename_file),
-                    tint = TextSecondary,
+                    tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -647,7 +654,7 @@ private fun SavedWorkspaceRow(
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = stringResource(R.string.cd_delete_file),
-                    tint = ErrorCrimson.copy(alpha = 0.85f),
+                    tint = ext.diagnosticError.copy(alpha = 0.85f),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -657,13 +664,14 @@ private fun SavedWorkspaceRow(
 
 @Composable
 private fun DrawerSectionLabel(text: String) {
+    val ext = LocalCStudioColors.current
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(
             letterSpacing = 1.1.sp,
             fontWeight = FontWeight.Bold
         ),
-        color = TextMuted,
+        color = ext.textMuted,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
     )
 }

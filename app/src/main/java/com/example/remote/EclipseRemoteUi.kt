@@ -80,23 +80,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedChrome
-import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.ErrorCrimsonBg
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.ObsidianBase
-import com.example.ui.theme.RunEmerald
-import com.example.ui.theme.RunEmeraldDark
-import com.example.ui.theme.TealAccent
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.WarningAmber
-import com.example.ui.theme.WarningAmberBg
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.LocalCStudioColors
 
 private const val INLINE_HTML_BASE_URL = "https://eclipse-labs.local/"
-private const val WEBVIEW_BG_COLOR_INT = 0xFF12151C.toInt()
 
 @Composable
 fun MaintenanceGate(
@@ -110,13 +97,17 @@ fun MaintenanceGate(
         return
     }
 
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     val message = config.maintenanceMessage.ifBlank {
         stringResource(R.string.eclipse_maintenance_default_message)
     }
 
     Surface(
-        color = ObsidianBase,
-        contentColor = TextPrimary,
+        color = colors.background,
+        contentColor = colors.onBackground,
+        tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxSize()
             .testTag("eclipse_maintenance_screen")
@@ -131,8 +122,9 @@ fun MaintenanceGate(
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = ElevatedChrome,
-                border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.35f)),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.outline),
+                tonalElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 440.dp)
@@ -146,13 +138,13 @@ fun MaintenanceGate(
                         modifier = Modifier
                             .size(64.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(WarningAmberBg),
+                            .background(ext.warningContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Build,
                             contentDescription = null,
-                            tint = WarningAmber,
+                            tint = ext.warning,
                             modifier = Modifier.size(32.dp)
                         )
                     }
@@ -160,14 +152,14 @@ fun MaintenanceGate(
                     Text(
                         text = stringResource(R.string.eclipse_maintenance_title),
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
+                        color = colors.onSurface,
                         textAlign = TextAlign.Center
                     )
 
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = colors.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
 
@@ -178,10 +170,10 @@ fun MaintenanceGate(
                         enabled = !isRefreshing,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ElectricCyan,
-                            contentColor = ObsidianBase,
-                            disabledContainerColor = ElectricCyan.copy(alpha = 0.4f),
-                            disabledContentColor = ObsidianBase
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary,
+                            disabledContainerColor = colors.primary.copy(alpha = 0.4f),
+                            disabledContentColor = colors.onPrimary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -190,7 +182,7 @@ fun MaintenanceGate(
                     ) {
                         if (isRefreshing) {
                             CircularProgressIndicator(
-                                color = ObsidianBase,
+                                color = colors.onPrimary,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -225,8 +217,14 @@ fun RemoteBannerCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val (accentColor, bgColor, iconVector) = remember(banner.severity) {
-        resolveBannerStyle(banner.severity)
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
+    val (accentColor, bgColor, iconVector) = when (banner.severity) {
+        "warning", "warn" -> Triple(ext.warning, ext.warningContainer, Icons.Rounded.Warning)
+        "error", "danger", "critical" -> Triple(ext.diagnosticError, ext.diagnosticErrorContainer, Icons.Rounded.ErrorOutline)
+        "success" -> Triple(ext.success, ext.successContainer, Icons.Rounded.CheckCircle)
+        else -> Triple(colors.primary, colors.surface, Icons.Rounded.Info)
     }
 
     val safeActionUrl = banner.actionUrl?.takeIf { EclipseRemoteUrlValidator.isSafeHttpsUrl(it) }
@@ -234,7 +232,8 @@ fun RemoteBannerCard(
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = bgColor,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+        tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -263,7 +262,7 @@ fun RemoteBannerCard(
                     Text(
                         text = banner.title,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
+                        color = colors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -272,7 +271,7 @@ fun RemoteBannerCard(
                     Text(
                         text = banner.message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = colors.onSurfaceVariant,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -309,7 +308,7 @@ fun RemoteBannerCard(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.eclipse_banner_dismiss_cd),
-                        tint = TextMuted,
+                        tint = ext.textMuted,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -324,6 +323,8 @@ fun DynamicLabsScreen(
     modules: List<DynamicLabModule>,
     onClose: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
     var activeModuleId by remember(modules) { mutableStateOf<String?>(null) }
     val activeModule = remember(modules, activeModuleId) {
         modules.firstOrNull { it.id == activeModuleId }
@@ -343,8 +344,9 @@ fun DynamicLabsScreen(
     }
 
     Surface(
-        color = ObsidianBase,
-        contentColor = TextPrimary,
+        color = colors.background,
+        contentColor = colors.onBackground,
+        tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxSize()
             .testTag("eclipse_labs_screen")
@@ -357,9 +359,9 @@ fun DynamicLabsScreen(
         ) {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = ObsidianBase,
-                    titleContentColor = TextPrimary,
-                    navigationIconContentColor = TextPrimary
+                    containerColor = colors.background,
+                    titleContentColor = colors.onBackground,
+                    navigationIconContentColor = colors.onBackground
                 ),
                 navigationIcon = {
                     IconButton(
@@ -377,18 +379,18 @@ fun DynamicLabsScreen(
                         Text(
                             text = stringResource(R.string.eclipse_labs_title),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
+                            color = colors.onBackground
                         )
                         Text(
                             text = stringResource(R.string.eclipse_labs_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = ElectricCyan
+                            color = colors.secondary
                         )
                     }
                 }
             )
 
-            HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+            HorizontalDivider(thickness = 1.dp, color = colors.outline)
 
             if (modules.isEmpty()) {
                 Box(
@@ -404,18 +406,18 @@ fun DynamicLabsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Science,
                             contentDescription = null,
-                            tint = TextMuted,
+                            tint = ext.textMuted,
                             modifier = Modifier.size(44.dp)
                         )
                         Text(
                             text = stringResource(R.string.eclipse_labs_empty_title),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
+                            color = colors.onBackground
                         )
                         Text(
                             text = stringResource(R.string.eclipse_labs_empty_message),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
+                            color = colors.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -450,18 +452,20 @@ private fun DynamicLabModuleCard(
     module: DynamicLabModule,
     onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     val modeLabel = if (module.isInlineHtml) {
         stringResource(R.string.eclipse_labs_mode_inline)
     } else {
         stringResource(R.string.eclipse_labs_mode_web)
     }
     val modeIcon = if (module.isInlineHtml) Icons.Rounded.Code else Icons.Rounded.Language
-    val accent = if (module.isInlineHtml) TealAccent else ElectricCyan
+    val accent = if (module.isInlineHtml) colors.secondary else colors.primary
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = ElevatedChrome,
-        border = BorderStroke(1.dp, HairlineBorder),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+        tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
@@ -479,13 +483,13 @@ private fun DynamicLabModuleCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.14f)),
+                    .background(colors.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = modeIcon,
                     contentDescription = null,
-                    tint = accent,
+                    tint = colors.onPrimaryContainer,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -501,7 +505,7 @@ private fun DynamicLabModuleCard(
                     Text(
                         text = module.title,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
+                        color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -509,13 +513,14 @@ private fun DynamicLabModuleCard(
                     if (!module.badge.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = accent.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                            color = colors.primaryContainer,
+                            border = BorderStroke(1.dp, colors.outline),
+                            tonalElevation = 0.dp
                         ) {
                             Text(
                                 text = module.badge,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = accent,
+                                color = colors.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -526,7 +531,7 @@ private fun DynamicLabModuleCard(
                     Text(
                         text = module.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = colors.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -542,7 +547,7 @@ private fun DynamicLabModuleCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = null,
-                tint = TextSecondary,
+                tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -557,6 +562,14 @@ private fun DynamicLabWebViewScreen(
     onNavigateBack: () -> Unit,
     onCloseAll: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+    val webViewBgColorInt = if (ext.themeMode == AppThemeMode.AMOLED_GHOST) {
+        0xFF000000.toInt()
+    } else {
+        0xFF07090F.toInt()
+    }
+
     var webViewRef by remember(module.id) { mutableStateOf<WebView?>(null) }
     var loadProgress by remember(module.id) { mutableIntStateOf(0) }
     var hasLoadError by remember(module.id) { mutableStateOf(false) }
@@ -608,8 +621,9 @@ private fun DynamicLabWebViewScreen(
     }
 
     Surface(
-        color = ObsidianBase,
-        contentColor = TextPrimary,
+        color = colors.background,
+        contentColor = colors.onBackground,
+        tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxSize()
             .testTag("eclipse_lab_webview_screen")
@@ -622,10 +636,10 @@ private fun DynamicLabWebViewScreen(
         ) {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = ObsidianBase,
-                    titleContentColor = TextPrimary,
-                    navigationIconContentColor = TextPrimary,
-                    actionIconContentColor = TextPrimary
+                    containerColor = colors.background,
+                    titleContentColor = colors.onBackground,
+                    navigationIconContentColor = colors.onBackground,
+                    actionIconContentColor = colors.onBackground
                 ),
                 navigationIcon = {
                     IconButton(
@@ -643,7 +657,7 @@ private fun DynamicLabWebViewScreen(
                         Text(
                             text = module.title,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
+                            color = colors.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -653,7 +667,7 @@ private fun DynamicLabWebViewScreen(
                                 else R.string.eclipse_labs_mode_web
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TealAccent
+                            color = colors.secondary
                         )
                     }
                 },
@@ -682,19 +696,20 @@ private fun DynamicLabWebViewScreen(
             if (loadProgress in 1..99) {
                 LinearProgressIndicator(
                     progress = { loadProgress / 100f },
-                    color = ElectricCyan,
-                    trackColor = HairlineBorder,
+                    color = colors.primary,
+                    trackColor = colors.outline,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.5.dp)
                 )
             } else {
-                HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+                HorizontalDivider(thickness = 1.dp, color = colors.outline)
             }
 
             if (blockedNotice) {
                 Surface(
-                    color = WarningAmberBg,
+                    color = ext.warningContainer,
+                    tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -707,13 +722,13 @@ private fun DynamicLabWebViewScreen(
                         Icon(
                             imageVector = Icons.Rounded.Warning,
                             contentDescription = null,
-                            tint = WarningAmber,
+                            tint = ext.warning,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = stringResource(R.string.eclipse_labs_blocked_url),
                             style = MaterialTheme.typography.bodySmall,
-                            color = WarningAmber,
+                            color = ext.warning,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -728,7 +743,7 @@ private fun DynamicLabWebViewScreen(
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
-                            setBackgroundColor(WEBVIEW_BG_COLOR_INT)
+                            setBackgroundColor(webViewBgColorInt)
                             configureSandboxedSettings(settings)
 
                             webViewClient = object : WebViewClient() {
@@ -781,12 +796,16 @@ private fun DynamicLabWebViewScreen(
                             loadModuleContent(this)
                         }
                     },
+                    update = { wv ->
+                        wv.setBackgroundColor(webViewBgColorInt)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
 
                 if (hasLoadError) {
                     Surface(
-                        color = ObsidianBase,
+                        color = colors.background,
+                        tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         Column(
@@ -799,20 +818,20 @@ private fun DynamicLabWebViewScreen(
                             Icon(
                                 imageVector = Icons.Rounded.ErrorOutline,
                                 contentDescription = null,
-                                tint = ErrorCrimson,
+                                tint = ext.diagnosticError,
                                 modifier = Modifier.size(44.dp)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = stringResource(R.string.eclipse_labs_load_error),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
+                                color = colors.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             OutlinedButton(
                                 onClick = { webViewRef?.let(loadModuleContent) },
-                                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f)),
+                                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.6f)),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .height(48.dp)
@@ -821,13 +840,13 @@ private fun DynamicLabWebViewScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = null,
-                                    tint = ElectricCyan,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = stringResource(R.string.action_retry),
-                                    color = ElectricCyan,
+                                    color = colors.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -853,13 +872,4 @@ private fun configureSandboxedSettings(webSettings: WebSettings) {
     webSettings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
     webSettings.builtInZoomControls = false
     webSettings.displayZoomControls = false
-}
-
-private fun resolveBannerStyle(severity: String): Triple<Color, Color, ImageVector> {
-    return when (severity) {
-        "warning", "warn" -> Triple(WarningAmber, WarningAmberBg, Icons.Rounded.Warning)
-        "error", "danger", "critical" -> Triple(ErrorCrimson, ErrorCrimsonBg, Icons.Rounded.ErrorOutline)
-        "success" -> Triple(RunEmerald, RunEmeraldDark, Icons.Rounded.CheckCircle)
-        else -> Triple(ElectricCyan, ElevatedChrome, Icons.Rounded.Info)
-    }
 }

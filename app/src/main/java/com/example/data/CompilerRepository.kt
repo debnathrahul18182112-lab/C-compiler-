@@ -75,61 +75,85 @@ class CompilerRepository(
     suspend fun compileAndRun(
         code: String,
         stdin: String,
-        @Suppress("UNUSED_PARAMETER") fileName: String,
+        fileName: String,
         interactiveSessionSeed: Long? = null,
-        submittedTurns: List<String> = emptyList()
-    ): CompilerResult = withContext(Dispatchers.IO) {
+        submittedTurns: List<String> = emptyList(),
+        offlineMaxSteps: Long = OfflineCInterpreter.DEFAULT_MAX_STEPS,
+        offlineTimeoutMs: Long = OfflineCInterpreter.DEFAULT_TIMEOUT_MS,
+        allowOnlineFallback: Boolean = false
+    ): CompilerResult {
         if (code.isBlank()) {
-            return@withContext CompilerResult.ValidationError(
+            return CompilerResult.ValidationError(
                 "Editor is empty. Write some C code or select a starter template before running."
             )
         }
 
-        val startTimeNs = System.nanoTime()
-        val effectiveCode = CInteractiveShim.wrapCode(
-            code = code,
-            interactiveSessionSeed = interactiveSessionSeed
-        )
-
-        val rawResult = executeAcrossEngines(effectiveCode, stdin, startTimeNs)
-
-        // If the compatibility shim ever conflicted with an exotic user declaration inside <cstudio_shim>,
-        // retry transparently with the untouched raw user code so valid programs never break.
-        if (rawResult is CompilerResult.CompileError &&
-            rawResult.rawStderr.contains("<cstudio_shim>")
-        ) {
-            return@withContext executeAcrossEngines(code, stdin, startTimeNs)
+        // Default: 100% offline Pure-Kotlin C99/C11 engine (zero network calls, runs on Dispatchers.Default)
+        if (!allowOnlineFallback) {
+            return OfflineCInterpreter.execute(
+                code = code,
+                stdin = stdin,
+                fileName = fileName,
+                maxSteps = offlineMaxSteps,
+                timeoutMs = offlineTimeoutMs
+            )
         }
 
-        // Parse interactive wait sentinel & inline typed echoes
-        if (interactiveSessionSeed != null) {
-            when (rawResult) {
-                is CompilerResult.Success -> {
-                    val parsed = CInteractiveShim.parseInteractiveOutput(
-                        rawStdout = rawResult.stdout,
-                        submittedTurns = submittedTurns
-                    )
-                    if (parsed.isWaitingForInput) {
-                        return@withContext CompilerResult.WaitingForInput(
-                            transcriptSoFar = parsed.displayTranscript,
-                            executionTimeMs = rawResult.executionTimeMs,
-                            gccVersion = rawResult.gccVersion
-                        )
-                    }
-                    return@withContext rawResult.copy(stdout = parsed.displayTranscript)
-                }
-                is CompilerResult.RuntimeError -> {
-                    val parsed = CInteractiveShim.parseInteractiveOutput(
-                        rawStdout = rawResult.stdout,
-                        submittedTurns = submittedTurns
-                    )
-                    return@withContext rawResult.copy(stdout = parsed.displayTranscript)
-                }
-                else -> return@withContext rawResult
+        // Optional online GCC fallback (only when Eclipse Core flag online_gcc_fallback is explicitly enabled)
+        return withContext(Dispatchers.IO) {
+            val startTimeNs = System.nanoTime()
+            val effectiveCode = CInteractiveShim.wrapCode(
+                code = code,
+                interactiveSessionSeed = interactiveSessionSeed
+            )
+
+            val rawResult = executeAcrossEngines(effectiveCode, stdin, startTimeNs)
+
+            if (rawResult is CompilerResult.CompileError &&
+                rawResult.rawStderr.contains("<cstudio_shim>")
+            ) {
+                return@withContext executeAcrossEngines(code, stdin, startTimeNs)
             }
-        }
 
-        rawResult
+            if (rawResult is CompilerResult.NetworkError) {
+                return@withContext OfflineCInterpreter.execute(
+                    code = code,
+                    stdin = stdin,
+                    fileName = fileName,
+                    maxSteps = offlineMaxSteps,
+                    timeoutMs = offlineTimeoutMs
+                )
+            }
+
+            if (interactiveSessionSeed != null) {
+                when (rawResult) {
+                    is CompilerResult.Success -> {
+                        val parsed = CInteractiveShim.parseInteractiveOutput(
+                            rawStdout = rawResult.stdout,
+                            submittedTurns = submittedTurns
+                        )
+                        if (parsed.isWaitingForInput) {
+                            return@withContext CompilerResult.WaitingForInput(
+                                transcriptSoFar = parsed.displayTranscript,
+                                executionTimeMs = rawResult.executionTimeMs,
+                                gccVersion = rawResult.gccVersion
+                            )
+                        }
+                        return@withContext rawResult.copy(stdout = parsed.displayTranscript)
+                    }
+                    is CompilerResult.RuntimeError -> {
+                        val parsed = CInteractiveShim.parseInteractiveOutput(
+                            rawStdout = rawResult.stdout,
+                            submittedTurns = submittedTurns
+                        )
+                        return@withContext rawResult.copy(stdout = parsed.displayTranscript)
+                    }
+                    else -> return@withContext rawResult
+                }
+            }
+
+            rawResult
+        }
     }
 
     private suspend fun executeAcrossEngines(

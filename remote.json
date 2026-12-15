@@ -1,7 +1,8 @@
 {
-  "latestVersion": "1.8.0",
-  "latestVersionCode": 22,
+  "latestVersion": "1.9.0",
+  "latestVersionCode": 23,
+  "apkUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-latest.apk",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest/download/C-Studio-latest.apk",
   "releasePageUrl": "https://github.com/debnathrahul18182112-lab/C-compiler-/releases/latest",
-  "releaseNotes": "Added offline-first Eclipse Core Remote Control (Maintenance Mode, live banners, feature flags, remote variables) and sandboxed Dynamic Labs modules."
+  "releaseNotes": "• 100% Offline Instant C99/C11 Execution Engine (runs locally in milliseconds with zero network calls).\n• New Obsidian Blue dark theme (default) plus AMOLED Ghost pure-black mode in Settings.\n• Crisp 100% opaque dialogs and bottom sheets, with Cloud AI disabled by default."
 }

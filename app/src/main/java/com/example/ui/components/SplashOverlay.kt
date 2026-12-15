@@ -67,12 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianBase
-import com.example.ui.theme.RunEmerald
-import com.example.ui.theme.TealAccent
+import com.example.ui.theme.LocalCStudioColors
 import kotlinx.coroutines.delay
 
 @Composable
@@ -80,6 +76,9 @@ fun SplashOverlay(
     visible: Boolean,
     onDismiss: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(animationSpec = tween(220)),
@@ -89,7 +88,7 @@ fun SplashOverlay(
         var stage1Logo by remember { mutableStateOf(false) }
         var stage2Title by remember { mutableStateOf(false) }
         var stage3Footer by remember { mutableStateOf(false) }
-        val terminalCommand = "gcc main.c -o app && ./app"
+        val terminalCommand = "cstudio run main.c --offline"
         var typedChars by remember { mutableIntStateOf(0) }
 
         LaunchedEffect(Unit) {
@@ -100,7 +99,7 @@ fun SplashOverlay(
             stage3Footer = true
             for (i in 1..terminalCommand.length) {
                 typedChars = i
-                delay(36L)
+                delay(34L)
             }
         }
 
@@ -178,18 +177,21 @@ fun SplashOverlay(
             label = "splash_progress"
         )
 
+        val primaryColor = colors.primary
+        val secondaryColor = colors.secondary
+        val successColor = ext.success
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianBase)
+                .background(colors.background)
                 .drawBehind {
                     val center = Offset(size.width * 0.5f, size.height * 0.41f)
-                    // Ambient pulsing nebula glow
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                ElectricCyan.copy(alpha = 0.22f),
-                                RunEmerald.copy(alpha = 0.08f),
+                                primaryColor.copy(alpha = 0.22f),
+                                secondaryColor.copy(alpha = 0.08f),
                                 Color.Transparent
                             ),
                             center = center,
@@ -198,15 +200,14 @@ fun SplashOverlay(
                         center = center,
                         radius = size.minDimension * 0.62f * pulseFactor
                     )
-                    // Subtle concentric IDE radar rings
                     drawCircle(
-                        color = ElectricCyan.copy(alpha = 0.08f),
+                        color = primaryColor.copy(alpha = 0.08f),
                         radius = size.minDimension * 0.28f * pulseFactor,
                         center = center,
                         style = Stroke(width = 1.5f)
                     )
                     drawCircle(
-                        color = TealAccent.copy(alpha = 0.05f),
+                        color = secondaryColor.copy(alpha = 0.05f),
                         radius = size.minDimension * 0.44f,
                         center = center,
                         style = Stroke(width = 1.2f)
@@ -221,7 +222,6 @@ fun SplashOverlay(
                 )
                 .testTag("splash_overlay")
         ) {
-            // Center Emblem, Animated Ring & Live Terminal Boot Line
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -238,11 +238,11 @@ fun SplashOverlay(
                                 drawCircle(
                                     brush = Brush.sweepGradient(
                                         colors = listOf(
-                                            ElectricCyan,
-                                            RunEmerald,
-                                            TealAccent.copy(alpha = 0.2f),
+                                            primaryColor,
+                                            secondaryColor,
+                                            primaryColor.copy(alpha = 0.2f),
                                             Color.Transparent,
-                                            ElectricCyan
+                                            primaryColor
                                         )
                                     ),
                                     radius = size.minDimension / 2f - 2.dp.toPx(),
@@ -254,16 +254,17 @@ fun SplashOverlay(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(28.dp),
-                        color = Color(0xFF12151C),
+                        color = colors.surface,
                         border = BorderStroke(
                             width = 1.5.dp,
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    ElectricCyan.copy(alpha = 0.75f),
-                                    RunEmerald.copy(alpha = 0.45f)
+                                    primaryColor.copy(alpha = 0.75f),
+                                    secondaryColor.copy(alpha = 0.45f)
                                 )
                             )
                         ),
+                        tonalElevation = 0.dp,
                         shadowElevation = 18.dp
                     ) {
                         Image(
@@ -291,7 +292,7 @@ fun SplashOverlay(
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.8).sp
                         ),
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = colors.onBackground
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -299,16 +300,16 @@ fun SplashOverlay(
                     Text(
                         text = stringResource(R.string.app_tagline),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.onSurfaceVariant
                     )
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Animated live typewriter GCC terminal pill
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF0E131A),
-                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f))
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.outline),
+                        tonalElevation = 0.dp
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -320,7 +321,7 @@ fun SplashOverlay(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = RunEmerald
+                                color = successColor
                             )
                             Text(
                                 text = terminalCommand.take(typedChars),
@@ -328,7 +329,7 @@ fun SplashOverlay(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.sp
                                 ),
-                                color = ElectricCyan
+                                color = secondaryColor
                             )
                             Text(
                                 text = "▌",
@@ -336,20 +337,19 @@ fun SplashOverlay(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.sp
                                 ),
-                                color = ElectricCyan.copy(alpha = cursorAlpha)
+                                color = primaryColor.copy(alpha = cursorAlpha)
                             )
                         }
                     }
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Sleek animated boot progress line
                     Box(
                         modifier = Modifier
                             .width(168.dp)
                             .height(3.dp)
                             .clip(CircleShape)
-                            .background(HairlineBorder)
+                            .background(colors.outline)
                     ) {
                         Box(
                             modifier = Modifier
@@ -358,7 +358,7 @@ fun SplashOverlay(
                                 .clip(CircleShape)
                                 .background(
                                     Brush.horizontalGradient(
-                                        colors = listOf(ElectricCyan, RunEmerald)
+                                        colors = listOf(primaryColor, secondaryColor)
                                     )
                                 )
                         )
@@ -366,7 +366,6 @@ fun SplashOverlay(
                 }
             }
 
-            // Prominent Developer Credit sliding up at bottom
             val verLabel = if (BuildConfig.VERSION_NAME.startsWith("v", ignoreCase = true)) {
                 BuildConfig.VERSION_NAME
             } else {
@@ -380,8 +379,9 @@ fun SplashOverlay(
                     .alpha(footerAlpha)
                     .testTag("splash_developer_credit"),
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, HairlineBorder)
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.outline),
+                tonalElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -392,13 +392,13 @@ fun SplashOverlay(
                         modifier = Modifier
                             .size(30.dp)
                             .clip(CircleShape)
-                            .background(ElectricCyan.copy(alpha = 0.16f)),
+                            .background(colors.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Code,
                             contentDescription = null,
-                            tint = ElectricCyan,
+                            tint = colors.onPrimaryContainer,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -409,12 +409,12 @@ fun SplashOverlay(
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = colors.onSurface
                         )
                         Text(
-                            text = "GCC C11 IDE • $verLabel",
+                            text = "Offline C11 IDE • $verLabel",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.onSurfaceVariant
                         )
                     }
                 }

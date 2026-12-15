@@ -4,7 +4,7 @@
     <string name="developed_by_credit">Developed by Rahul Debnath</string>
     <string name="developer_name">Rahul Debnath</string>
     <string name="developer_role">Android &amp; C Systems Developer</string>
-    <string name="version_label_format">Version %1$s • VS Code PC-Compat GCC</string>
+    <string name="version_label_format">Version %1$s • Offline C99/C11 Engine</string>
 
     <!-- Navigation & Top Bar -->
     <string name="cd_open_drawer">Open navigation drawer</string>
@@ -74,10 +74,10 @@
     <string name="stdin_clear">Clear Input</string>
 
     <!-- Output Console -->
-    <string name="output_idle_title">Ready to Compile</string>
-    <string name="output_idle_subtitle">Tap Run to compile and execute your C program with GCC in real time.</string>
-    <string name="output_running_title">Compiling &amp; Executing…</string>
-    <string name="output_running_subtitle">Sending code to GCC compiler engine</string>
+    <string name="output_idle_title">Ready to Run</string>
+    <string name="output_idle_subtitle">Tap Run to execute your C program instantly with the built-in offline C99/C11 engine.</string>
+    <string name="output_running_title">Executing C Program…</string>
+    <string name="output_running_subtitle">Running on the instant offline C99/C11 engine</string>
     <string name="output_empty_stdout">(Program finished with no output)</string>
     <string name="output_diagnostics_title">Compiler Messages</string>
     <string name="output_tap_to_jump">Tap any error to jump to that line</string>
@@ -85,7 +85,7 @@
     <!-- Dialogs -->
     <string name="dialog_clear_title">Clear Editor?</string>
     <string name="dialog_clear_message">This will remove all code currently in the editor. You can tap Undo afterward to restore it.</string>
-    <string name="dialog_about_bio">C-Studio is a fast, clean native Android C IDE crafted for college assignments, lab practicals, and coding practice. Write syntax-highlighted C code, test scanf() inputs, compile in real time with GCC, and export .c files straight to your phone.</string>
+    <string name="dialog_about_bio">C-Studio is a fast, clean native Android C IDE crafted for college assignments, lab practicals, and coding practice. Write syntax-highlighted C code, test scanf() inputs, run instantly offline with the built-in C99/C11 engine, and export .c files straight to your phone.</string>
 
     <!-- Feedback Messages -->
     <string name="msg_code_copied">Code copied to clipboard</string>
@@ -100,33 +100,42 @@
     <string name="msg_network_error">No internet connection or compiler server unreachable. Check your network and try again.</string>
     <string name="msg_timeout_error">Execution timed out. Check for infinite loops or missing stdin values for scanf().</string>
 
-    <!-- Smart Autocomplete & AI Error Fixer -->
+    <!-- Smart Autocomplete & Offline / AI Error Fixer -->
     <string name="action_explain_fix_ai">Explain &amp; Fix with AI</string>
+    <string name="action_explain_fix_offline">Explain &amp; Fix Error</string>
     <string name="action_apply_fix">Apply Fix</string>
     <string name="action_retry">Try Again</string>
     <string name="cd_dismiss_autocomplete">Dismiss autocomplete suggestions</string>
     <string name="cd_error_line_badge">Tap to explain and fix error on line %1$d</string>
     <string name="ai_fixer_title">AI Error Fixer</string>
+    <string name="offline_fixer_title">Offline C Error Fixer</string>
     <string name="ai_fixer_subtitle">Powered by Gemini AI</string>
     <string name="ai_fixer_subtitle_offline">Instant Offline C Fixer</string>
     <string name="ai_fixer_offline_badge">Instant Offline Fix</string>
     <string name="action_ask_gemini_ai">Ask Gemini AI →</string>
     <string name="action_add_gemini_key">Add API Key →</string>
-    <string name="ai_fixer_loading_title">Analyzing GCC error…</string>
+    <string name="ai_fixer_loading_title">Analyzing C error…</string>
     <string name="ai_fixer_loading_subtitle">Checking syntax, types, and line numbers</string>
-    <string name="ai_fixer_error_title">AI Analysis Failed</string>
+    <string name="ai_fixer_error_title">Analysis Failed</string>
     <string name="ai_fixer_line_banner">Line %1$d has an error</string>
     <string name="ai_fixer_explanation_label">WHAT WENT WRONG</string>
     <string name="ai_fixer_suggested_code_label">SUGGESTED FIX</string>
     <string name="ai_fixer_undo_hint">Your previous code is saved in Undo history.</string>
-    <string name="msg_ai_fix_applied">Applied AI fix for Line %1$d (tap Undo to revert)</string>
+    <string name="msg_ai_fix_applied">Applied fix for Line %1$d (tap Undo to revert)</string>
 
-    <!-- Settings & Gemini API Key -->
+    <!-- Settings, Appearance, Offline Engine & Gemini API Key -->
     <string name="action_settings">Settings</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">AI Error Fixer &amp; GitHub App Updates</string>
-    <string name="settings_drawer_subtitle_cloud">Gemini API key saved</string>
-    <string name="settings_drawer_subtitle_offline">API key &amp; update checker</string>
+    <string name="settings_subtitle">Appearance, Offline C Engine &amp; Updates</string>
+    <string name="settings_drawer_subtitle_cloud">Theme, Cloud AI &amp; updates</string>
+    <string name="settings_drawer_subtitle_offline">Theme, offline engine &amp; updates</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_subtitle">Switch between Obsidian Blue and pure-black AMOLED Ghost instantly.</string>
+    <string name="settings_theme_obsidian_tag">Default • Midnight blue</string>
+    <string name="settings_theme_amoled_tag">Pure OLED black</string>
+    <string name="settings_offline_engine_title">Offline C99/C11 Engine</string>
+    <string name="settings_offline_engine_badge">100% Offline</string>
+    <string name="settings_offline_engine_description">Runs standard C programs instantly on-device with zero network calls, interactive stdin, and fresh isolated state on every run.</string>
     <string name="settings_gemini_section_title">Gemini API Key</string>
     <string name="settings_ai_status_cloud">Cloud AI Active</string>
     <string name="settings_ai_status_offline">Offline Mode</string>

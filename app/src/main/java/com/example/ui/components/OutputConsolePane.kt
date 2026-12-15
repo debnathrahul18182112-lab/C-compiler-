@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Error
@@ -71,28 +72,16 @@ import com.example.R
 import com.example.data.CompilerDiagnostic
 import com.example.data.CompilerResult
 import com.example.data.DiagnosticSeverity
+import com.example.data.OfflineCInterpreter
 import com.example.ui.ExecutionUiState
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedChrome
-import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.ErrorCrimsonBg
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianBase
-import com.example.ui.theme.RunEmerald
-import com.example.ui.theme.RunEmeraldDark
-import com.example.ui.theme.TealAccent
-import com.example.ui.theme.TerminalSurface
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.WarningAmber
-import com.example.ui.theme.WarningAmberBg
+import com.example.ui.theme.LocalCStudioColors
 
 @Composable
 fun OutputConsolePane(
     executionState: ExecutionUiState,
     codeUsesInput: Boolean,
+    isCloudAiEnabled: Boolean = false,
     fontSizeSp: Float,
     onJumpToLine: (Int) -> Unit,
     onExplainAndFixWithAi: (Int?) -> Unit,
@@ -101,10 +90,13 @@ fun OutputConsolePane(
     onRestartProgram: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(TerminalSurface)
+            .background(ext.terminalBackground)
             .testTag("output_console_pane")
     ) {
         Column(
@@ -126,6 +118,7 @@ fun OutputConsolePane(
                     result = executionState.result,
                     usedStdin = executionState.usedStdin,
                     wasInteractiveSession = executionState.wasInteractiveSession,
+                    isCloudAiEnabled = isCloudAiEnabled,
                     fontSizeSp = fontSizeSp,
                     onJumpToLine = onJumpToLine,
                     onExplainAndFixWithAi = onExplainAndFixWithAi,
@@ -134,7 +127,6 @@ fun OutputConsolePane(
             }
         }
 
-        // Quick re-run bar after a program completes if it accepts stdin
         if (executionState is ExecutionUiState.Completed && codeUsesInput) {
             InteractiveTerminalInputBar(
                 placeholder = "Type new input & tap Send to run again…",
@@ -146,12 +138,11 @@ fun OutputConsolePane(
             )
         }
 
-        // Persistent Output Console Developer Attribution Bar
-        HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ElevatedChrome)
+                .background(colors.surface)
                 .padding(horizontal = 14.dp, vertical = 8.dp)
                 .testTag("output_developer_credit"),
             verticalAlignment = Alignment.CenterVertically,
@@ -161,14 +152,14 @@ fun OutputConsolePane(
                 Icon(
                     imageVector = Icons.Rounded.Terminal,
                     contentDescription = null,
-                    tint = ElectricCyan,
+                    tint = colors.primary,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = ElectricCyan,
+                        color = colors.secondary,
                         fontWeight = FontWeight.Bold
                     )
                 )
@@ -176,7 +167,7 @@ fun OutputConsolePane(
             Text(
                 text = stringResource(R.string.developed_by_credit),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = TextSecondary,
+                    color = colors.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
                 )
             )
@@ -194,144 +185,143 @@ private fun InteractiveTerminalSessionView(
 ) {
     val verticalScroll = rememberScrollState()
     val horizontalScroll = rememberScrollState()
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
 
     val terminalStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontSize = fontSizeSp.sp,
         lineHeight = (fontSizeSp * 1.5f).sp,
-        color = TextPrimary
+        color = colors.onBackground
     )
 
-    // Auto-scroll to latest line whenever transcript updates
     LaunchedEffect(session.transcript, session.isExecutingTurn) {
         verticalScroll.animateScrollTo(verticalScroll.maxValue)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Live Terminal Status Header
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ElevatedChrome)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.surface)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = ElectricCyan.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.primaryContainer,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                    tonalElevation = 0.dp
                 ) {
-                    if (session.isExecutingTurn) {
-                        CircularProgressIndicator(
-                            color = ElectricCyan,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardReturn,
-                            contentDescription = null,
-                            tint = ElectricCyan,
-                            modifier = Modifier.size(14.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (session.isExecutingTurn) {
+                            CircularProgressIndicator(
+                                color = colors.onPrimaryContainer,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardReturn,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (session.isExecutingTurn) "EXECUTING…" else "WAITING FOR INPUT",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = colors.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            modifier = Modifier.testTag("live_terminal_status")
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (session.isExecutingTurn) "EXECUTING…" else "WAITING FOR INPUT",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = ElectricCyan,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        modifier = Modifier.testTag("live_terminal_status")
-                    )
                 }
+
+                Text(
+                    text = session.gccVersion,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
+                )
             }
 
-            Text(
-                text = session.gccVersion,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary
-            )
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (session.transcript.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (session.transcript.isNotBlank()) {
+                    IconButton(
+                        onClick = { onCopyOutput(session.transcript) },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = stringResource(R.string.action_copy_output),
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
                 IconButton(
-                    onClick = { onCopyOutput(session.transcript) },
-                    modifier = Modifier.size(34.dp)
+                    onClick = onRestart,
+                    enabled = !session.isExecutingTurn,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("restart_session_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = stringResource(R.string.action_copy_output),
-                        tint = TextSecondary,
-                        modifier = Modifier.size(17.dp)
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Restart program",
+                        tint = if (session.isExecutingTurn) ext.textMuted else colors.onSurface,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
-            IconButton(
-                onClick = onRestart,
-                enabled = !session.isExecutingTurn,
-                modifier = Modifier
-                    .size(34.dp)
-                    .testTag("restart_session_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Restart program",
-                    tint = if (session.isExecutingTurn) TextMuted else TextPrimary,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-        }
-    }
-
-    HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
-
-    // Scrollable Live Terminal Output Area
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .background(Color(0xFF0A0D12))
-            .verticalScroll(verticalScroll)
-            .horizontalScroll(horizontalScroll)
-            .padding(14.dp)
-            .testTag("live_terminal_transcript")
-    ) {
-        SelectionContainer {
-            Text(
-                text = session.transcript.ifEmpty { "$ ./a.out\n" },
-                style = terminalStyle
-            )
         }
 
-        if (session.isExecutingTurn) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    color = ElectricCyan,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+        HorizontalDivider(thickness = 1.dp, color = colors.outline)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(ext.terminalBackground)
+                .verticalScroll(verticalScroll)
+                .horizontalScroll(horizontalScroll)
+                .padding(14.dp)
+                .testTag("live_terminal_transcript")
+        ) {
+            SelectionContainer {
                 Text(
-                    text = "Processing input…",
-                    style = MaterialTheme.typography.labelSmall.copy(color = ElectricCyan)
+                    text = session.transcript.ifEmpty { "$ ./a.out\n" },
+                    style = terminalStyle
                 )
             }
-        }
-    }
 
-        // Live Input Box pinned right at the bottom of the Output Terminal
+            if (session.isExecutingTurn) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(
+                        color = colors.primary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Processing input…",
+                        style = MaterialTheme.typography.labelSmall.copy(color = colors.secondary)
+                    )
+                }
+            }
+        }
+
         InteractiveTerminalInputBar(
             placeholder = if (session.isExecutingTurn) "Running…" else "Type input here & tap Send…",
             fontSizeSp = fontSizeSp,
@@ -355,6 +345,8 @@ private fun InteractiveTerminalInputBar(
     var draft by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
 
     LaunchedEffect(autoFocus) {
         if (autoFocus) {
@@ -371,22 +363,23 @@ private fun InteractiveTerminalInputBar(
         }
     }
 
-    HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+    HorizontalDivider(thickness = 1.dp, color = colors.outline)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF141821))
+            .background(colors.surface)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = Color(0xFF0A0D12),
+            color = colors.background,
             border = BorderStroke(
                 width = 1.dp,
-                color = if (enabled) ElectricCyan.copy(alpha = 0.55f) else HairlineBorder
+                color = if (enabled) colors.primary.copy(alpha = 0.55f) else colors.outline
             ),
+            tonalElevation = 0.dp,
             modifier = Modifier.weight(1f)
         ) {
             Row(
@@ -401,7 +394,7 @@ private fun InteractiveTerminalInputBar(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = RunEmerald
+                        color = ext.success
                     )
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -416,9 +409,9 @@ private fun InteractiveTerminalInputBar(
                     textStyle = TextStyle(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = fontSizeSp.coerceAtMost(16f).sp,
-                        color = ElectricCyan
+                        color = colors.onBackground
                     ),
-                    cursorBrush = SolidColor(ElectricCyan),
+                    cursorBrush = SolidColor(colors.primary),
                     maxLines = 3,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
@@ -431,7 +424,7 @@ private fun InteractiveTerminalInputBar(
                                 style = TextStyle(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 13.sp,
-                                    color = TextMuted
+                                    color = ext.textMuted
                                 ),
                                 maxLines = 1
                             )
@@ -444,7 +437,8 @@ private fun InteractiveTerminalInputBar(
 
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = if (enabled) RunEmerald else RunEmerald.copy(alpha = 0.35f),
+            color = if (enabled) colors.primary else colors.primary.copy(alpha = 0.35f),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(10.dp))
@@ -455,7 +449,7 @@ private fun InteractiveTerminalInputBar(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Send,
                     contentDescription = "Send input",
-                    tint = RunEmeraldDark,
+                    tint = colors.onPrimary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -465,6 +459,7 @@ private fun InteractiveTerminalInputBar(
 
 @Composable
 private fun IdleOutputView() {
+    val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -476,13 +471,13 @@ private fun IdleOutputView() {
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(ElevatedChrome),
+                    .background(colors.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Terminal,
                     contentDescription = null,
-                    tint = ElectricCyan,
+                    tint = colors.primary,
                     modifier = Modifier.size(30.dp)
                 )
             }
@@ -490,13 +485,13 @@ private fun IdleOutputView() {
             Text(
                 text = stringResource(R.string.output_idle_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary
+                color = colors.onBackground
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.output_idle_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
@@ -505,6 +500,7 @@ private fun IdleOutputView() {
 
 @Composable
 private fun RunningOutputView() {
+    val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -514,8 +510,8 @@ private fun RunningOutputView() {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(
-                color = ElectricCyan,
-                trackColor = HairlineBorder,
+                color = colors.primary,
+                trackColor = colors.outline,
                 strokeWidth = 3.dp,
                 modifier = Modifier.size(44.dp)
             )
@@ -523,13 +519,13 @@ private fun RunningOutputView() {
             Text(
                 text = stringResource(R.string.output_running_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary
+                color = colors.onBackground
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.output_running_subtitle),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = colors.onSurfaceVariant
             )
         }
     }
@@ -540,6 +536,7 @@ private fun CompletedOutputView(
     result: CompilerResult,
     usedStdin: String,
     wasInteractiveSession: Boolean,
+    isCloudAiEnabled: Boolean,
     fontSizeSp: Float,
     onJumpToLine: (Int) -> Unit,
     onExplainAndFixWithAi: (Int?) -> Unit,
@@ -547,11 +544,14 @@ private fun CompletedOutputView(
 ) {
     val verticalScroll = rememberScrollState()
     val horizontalScroll = rememberScrollState()
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     val consoleStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontSize = fontSizeSp.sp,
         lineHeight = (fontSizeSp * 1.48f).sp,
-        color = TextPrimary
+        color = colors.onBackground
     )
 
     val copyableText = when (result) {
@@ -582,7 +582,7 @@ private fun CompletedOutputView(
         } else null
     )
 
-    HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+    HorizontalDivider(thickness = 1.dp, color = colors.outline)
 
     Column(
         modifier = Modifier
@@ -595,7 +595,7 @@ private fun CompletedOutputView(
             is CompilerResult.WaitingForInput -> {
                 TerminalBlock(
                     label = "TERMINAL",
-                    labelColor = ElectricCyan,
+                    labelColor = colors.secondary,
                     horizontalScroll = horizontalScroll
                 ) {
                     Text(text = result.transcriptSoFar, style = consoleStyle)
@@ -606,6 +606,7 @@ private fun CompletedOutputView(
                 if (result.compileWarnings.isNotEmpty()) {
                     DiagnosticsSection(
                         diagnostics = result.compileWarnings,
+                        isCloudAiEnabled = isCloudAiEnabled,
                         onJumpToLine = onJumpToLine,
                         onExplainAndFixWithAi = null
                     )
@@ -614,13 +615,13 @@ private fun CompletedOutputView(
                 if (usedStdin.isNotBlank() && !wasInteractiveSession) {
                     TerminalBlock(
                         label = "INPUT (STDIN)",
-                        labelColor = TealAccent,
+                        labelColor = colors.secondary,
                         horizontalScroll = rememberScrollState()
                     ) {
                         SelectionContainer {
                             Text(
                                 text = usedStdin.trimEnd(),
-                                style = consoleStyle.copy(color = ElectricCyan)
+                                style = consoleStyle.copy(color = colors.secondary)
                             )
                         }
                     }
@@ -628,13 +629,13 @@ private fun CompletedOutputView(
 
                 TerminalBlock(
                     label = if (wasInteractiveSession) "TERMINAL OUTPUT" else "OUTPUT (STDOUT)",
-                    labelColor = RunEmerald,
+                    labelColor = ext.success,
                     horizontalScroll = horizontalScroll
                 ) {
                     if (result.stdout.isEmpty()) {
                         Text(
                             text = stringResource(R.string.output_empty_stdout),
-                            style = consoleStyle.copy(color = TextMuted)
+                            style = consoleStyle.copy(color = ext.textMuted)
                         )
                     } else {
                         SelectionContainer {
@@ -650,13 +651,13 @@ private fun CompletedOutputView(
                 if (result.stderr.isNotBlank()) {
                     TerminalBlock(
                         label = "STDERR",
-                        labelColor = WarningAmber,
+                        labelColor = ext.warning,
                         horizontalScroll = rememberScrollState()
                     ) {
                         SelectionContainer {
                             Text(
                                 text = result.stderr,
-                                style = consoleStyle.copy(color = WarningAmber)
+                                style = consoleStyle.copy(color = ext.warning)
                             )
                         }
                     }
@@ -667,12 +668,11 @@ private fun CompletedOutputView(
                 val primaryErrLine = result.diagnostics
                     .firstOrNull { it.severity == DiagnosticSeverity.ERROR }?.line
 
-                // Prominent "Explain & Fix with AI" Action Card
                 Button(
                     onClick = { onExplainAndFixWithAi(primaryErrLine) },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ElectricCyan,
-                        contentColor = ObsidianBase
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -681,13 +681,16 @@ private fun CompletedOutputView(
                         .testTag("output_explain_fix_ai_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
+                        imageVector = if (isCloudAiEnabled) Icons.Rounded.AutoAwesome else Icons.Rounded.Bolt,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.action_explain_fix_ai),
+                        text = stringResource(
+                            if (isCloudAiEnabled) R.string.action_explain_fix_ai
+                            else R.string.action_explain_fix_offline
+                        ),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
                 }
@@ -695,20 +698,27 @@ private fun CompletedOutputView(
                 if (result.diagnostics.isNotEmpty()) {
                     DiagnosticsSection(
                         diagnostics = result.diagnostics,
+                        isCloudAiEnabled = isCloudAiEnabled,
                         onJumpToLine = onJumpToLine,
                         onExplainAndFixWithAi = onExplainAndFixWithAi
                     )
                 }
 
+                val compilerLabel = if (result.gccVersion == OfflineCInterpreter.ENGINE_LABEL) {
+                    "OFFLINE C ENGINE OUTPUT"
+                } else {
+                    "GCC COMPILER OUTPUT"
+                }
+
                 TerminalBlock(
-                    label = "GCC COMPILER OUTPUT",
-                    labelColor = ErrorCrimson,
+                    label = compilerLabel,
+                    labelColor = ext.diagnosticError,
                     horizontalScroll = horizontalScroll
                 ) {
                     SelectionContainer {
                         Text(
                             text = result.rawStderr,
-                            style = consoleStyle.copy(color = ErrorCrimson.copy(alpha = 0.95f)),
+                            style = consoleStyle.copy(color = ext.diagnosticError.copy(alpha = 0.95f)),
                             modifier = Modifier.testTag("console_compile_error_text")
                         )
                     }
@@ -719,8 +729,9 @@ private fun CompletedOutputView(
                 if (!result.friendlyHint.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = ErrorCrimsonBg,
-                        border = BorderStroke(1.dp, ErrorCrimson.copy(alpha = 0.4f))
+                        color = ext.diagnosticErrorContainer,
+                        border = BorderStroke(1.dp, ext.diagnosticError.copy(alpha = 0.4f)),
+                        tonalElevation = 0.dp
                     ) {
                         Row(
                             modifier = Modifier
@@ -731,14 +742,14 @@ private fun CompletedOutputView(
                             Icon(
                                 imageVector = Icons.Rounded.Error,
                                 contentDescription = null,
-                                tint = ErrorCrimson,
+                                tint = ext.diagnosticError,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = result.friendlyHint,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFFECACA)
+                                color = colors.onErrorContainer
                             )
                         }
                     }
@@ -747,7 +758,7 @@ private fun CompletedOutputView(
                 if (result.stdout.isNotBlank()) {
                     TerminalBlock(
                         label = "STDOUT (BEFORE EXIT)",
-                        labelColor = TextSecondary,
+                        labelColor = colors.onSurfaceVariant,
                         horizontalScroll = horizontalScroll
                     ) {
                         SelectionContainer {
@@ -759,13 +770,13 @@ private fun CompletedOutputView(
                 if (result.stderr.isNotBlank()) {
                     TerminalBlock(
                         label = "RUNTIME STDERR",
-                        labelColor = ErrorCrimson,
+                        labelColor = ext.diagnosticError,
                         horizontalScroll = rememberScrollState()
                     ) {
                         SelectionContainer {
                             Text(
                                 text = result.stderr,
-                                style = consoleStyle.copy(color = ErrorCrimson)
+                                style = consoleStyle.copy(color = ext.diagnosticError)
                             )
                         }
                     }
@@ -775,8 +786,8 @@ private fun CompletedOutputView(
             is CompilerResult.NetworkError -> {
                 MessageNoticeCard(
                     icon = if (result.isTimeout) Icons.Rounded.Schedule else Icons.Rounded.WifiOff,
-                    tint = WarningAmber,
-                    containerColor = WarningAmberBg,
+                    tint = ext.warning,
+                    containerColor = ext.warningContainer,
                     title = result.title,
                     message = result.message
                 )
@@ -785,8 +796,8 @@ private fun CompletedOutputView(
             is CompilerResult.ValidationError -> {
                 MessageNoticeCard(
                     icon = Icons.Rounded.Warning,
-                    tint = ElectricCyan,
-                    containerColor = ElectricCyan.copy(alpha = 0.12f),
+                    tint = colors.primary,
+                    containerColor = colors.primaryContainer,
                     title = "Cannot Run Empty File",
                     message = result.message
                 )
@@ -800,67 +811,72 @@ private fun ConsoleStatusHeader(
     result: CompilerResult,
     onCopyClick: (() -> Unit)?
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     val (statusLabel, accentColor, bgColor, icon, metaText) = when (result) {
         is CompilerResult.WaitingForInput -> StatusMeta(
             label = "WAITING FOR INPUT",
-            accent = ElectricCyan,
-            bg = ElectricCyan.copy(alpha = 0.14f),
+            accent = colors.onPrimaryContainer,
+            bg = colors.primaryContainer,
             icon = Icons.Rounded.KeyboardReturn,
-            meta = "${result.executionTimeMs} ms • ${result.gccVersion}"
+            meta = "${result.gccVersion} • ${result.executionTimeMs} ms"
         )
         is CompilerResult.Success -> StatusMeta(
             label = "SUCCESS • Exit ${result.exitCode}",
-            accent = RunEmerald,
-            bg = RunEmeraldDark,
+            accent = ext.success,
+            bg = ext.successContainer,
             icon = Icons.Rounded.CheckCircle,
-            meta = "${result.executionTimeMs} ms • ${result.gccVersion}"
+            meta = "${result.gccVersion} • ${result.executionTimeMs} ms"
         )
         is CompilerResult.CompileError -> StatusMeta(
             label = "COMPILE ERROR",
-            accent = ErrorCrimson,
-            bg = ErrorCrimsonBg,
+            accent = ext.diagnosticError,
+            bg = ext.diagnosticErrorContainer,
             icon = Icons.Rounded.Error,
-            meta = "${result.executionTimeMs} ms • ${result.gccVersion}"
+            meta = "${result.gccVersion} • ${result.executionTimeMs} ms"
         )
         is CompilerResult.RuntimeError -> StatusMeta(
             label = result.signal ?: "EXIT CODE ${result.exitCode ?: -1}",
-            accent = ErrorCrimson,
-            bg = ErrorCrimsonBg,
+            accent = ext.diagnosticError,
+            bg = ext.diagnosticErrorContainer,
             icon = Icons.Rounded.Error,
-            meta = "${result.executionTimeMs} ms • ${result.gccVersion}"
+            meta = "${result.gccVersion} • ${result.executionTimeMs} ms"
         )
         is CompilerResult.NetworkError -> StatusMeta(
             label = if (result.isTimeout) "TIMED OUT" else "NETWORK ERROR",
-            accent = WarningAmber,
-            bg = WarningAmberBg,
+            accent = ext.warning,
+            bg = ext.warningContainer,
             icon = if (result.isTimeout) Icons.Rounded.Schedule else Icons.Rounded.WifiOff,
-            meta = "GCC Cloud Engine"
+            meta = "Online Fallback"
         )
         is CompilerResult.ValidationError -> StatusMeta(
             label = "EMPTY CODE",
-            accent = ElectricCyan,
-            bg = ElectricCyan.copy(alpha = 0.14f),
+            accent = colors.onPrimaryContainer,
+            bg = colors.primaryContainer,
             icon = Icons.Rounded.PlayArrow,
-            meta = "Write C code first"
+            meta = OfflineCInterpreter.ENGINE_LABEL
         )
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(ElevatedChrome)
+            .background(colors.surface)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = bgColor,
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                tonalElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -887,7 +903,7 @@ private fun ConsoleStatusHeader(
             Text(
                 text = metaText,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = colors.onSurfaceVariant,
                 modifier = Modifier.testTag("console_execution_time")
             )
         }
@@ -902,7 +918,7 @@ private fun ConsoleStatusHeader(
                 Icon(
                     imageVector = Icons.Rounded.ContentCopy,
                     contentDescription = stringResource(R.string.action_copy_output),
-                    tint = TextSecondary,
+                    tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -913,9 +929,13 @@ private fun ConsoleStatusHeader(
 @Composable
 private fun DiagnosticsSection(
     diagnostics: List<CompilerDiagnostic>,
+    isCloudAiEnabled: Boolean,
     onJumpToLine: (Int) -> Unit,
     onExplainAndFixWithAi: ((Int?) -> Unit)?
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -925,24 +945,25 @@ private fun DiagnosticsSection(
             Text(
                 text = stringResource(R.string.output_diagnostics_title),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = TextSecondary
+                color = colors.onSurfaceVariant
             )
             Text(
                 text = stringResource(R.string.output_tap_to_jump),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
+                color = ext.textMuted
             )
         }
 
         diagnostics.forEach { diag ->
             val isError = diag.severity == DiagnosticSeverity.ERROR
-            val tint = if (isError) ErrorCrimson else WarningAmber
-            val bg = if (isError) ErrorCrimsonBg else WarningAmberBg
+            val tint = if (isError) ext.diagnosticError else ext.warning
+            val bg = if (isError) ext.diagnosticErrorContainer else ext.warningContainer
 
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = ElevatedChrome,
+                color = colors.surface,
                 border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
+                tonalElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
@@ -955,7 +976,8 @@ private fun DiagnosticsSection(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = bg
+                        color = bg,
+                        tonalElevation = 0.dp
                     ) {
                         Text(
                             text = if (diag.column != null) "Ln ${diag.line}:${diag.column}" else "Ln ${diag.line}",
@@ -973,15 +995,16 @@ private fun DiagnosticsSection(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.5.sp
                         ),
-                        color = TextPrimary,
+                        color = colors.onSurface,
                         modifier = Modifier.weight(1f)
                     )
                     if (isError && onExplainAndFixWithAi != null) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = ElectricCyan.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+                            color = colors.primaryContainer,
+                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                            tonalElevation = 0.dp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { onExplainAndFixWithAi(diag.line) }
@@ -992,16 +1015,16 @@ private fun DiagnosticsSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    imageVector = if (isCloudAiEnabled) Icons.Rounded.AutoAwesome else Icons.Rounded.Bolt,
                                     contentDescription = null,
-                                    tint = ElectricCyan,
+                                    tint = colors.onPrimaryContainer,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "Fix",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        color = ElectricCyan,
+                                        color = colors.onPrimaryContainer,
                                         fontWeight = FontWeight.Bold
                                     )
                                 )
@@ -1021,10 +1044,12 @@ private fun TerminalBlock(
     horizontalScroll: androidx.compose.foundation.ScrollState,
     content: @Composable () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF0A0D12),
-        border = BorderStroke(1.dp, HairlineBorder),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -1055,10 +1080,12 @@ private fun MessageNoticeCard(
     title: String,
     message: String
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = containerColor,
         border = BorderStroke(1.dp, tint.copy(alpha = 0.4f)),
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1076,13 +1103,13 @@ private fun MessageNoticeCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary
+                    color = colors.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextPrimary.copy(alpha = 0.9f)
+                    color = colors.onSurface.copy(alpha = 0.9f)
                 )
             }
         }

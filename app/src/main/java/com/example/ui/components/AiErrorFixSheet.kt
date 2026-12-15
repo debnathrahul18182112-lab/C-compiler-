@@ -59,26 +59,15 @@ import com.example.R
 import com.example.data.AiErrorFixResult
 import com.example.data.AiExplanationLanguage
 import com.example.data.AiFixUiState
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedChrome
-import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.ErrorCrimsonBg
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianBase
-import com.example.ui.theme.RunEmerald
-import com.example.ui.theme.RunEmeraldDark
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.TealAccent
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.LocalCStudioColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiErrorFixSheet(
     fixState: AiFixUiState,
     selectedLanguage: AiExplanationLanguage,
+    isCloudAiEnabled: Boolean = false,
     hasGeminiApiKey: Boolean,
     onSelectLanguage: (AiExplanationLanguage) -> Unit,
     onApplyFix: (AiErrorFixResult) -> Unit,
@@ -90,12 +79,16 @@ fun AiErrorFixSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showFullCode by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianBase,
-        contentColor = TextPrimary,
+        containerColor = colors.surface,
+        contentColor = colors.onSurface,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = 0.65f),
         modifier = Modifier.testTag("ai_error_fix_sheet")
     ) {
         Column(
@@ -107,7 +100,7 @@ fun AiErrorFixSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Sheet Header + Language Switcher (English / বাংলা)
+            // Sheet Header + Language Switcher
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -118,37 +111,40 @@ fun AiErrorFixSheet(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(ElectricCyan.copy(alpha = 0.16f)),
+                            .background(colors.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
+                            imageVector = if (isCloudAiEnabled) Icons.Rounded.AutoAwesome else Icons.Rounded.Bolt,
                             contentDescription = null,
-                            tint = ElectricCyan,
+                            tint = colors.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = stringResource(R.string.ai_fixer_title),
+                            text = stringResource(
+                                if (isCloudAiEnabled) R.string.ai_fixer_title else R.string.offline_fixer_title
+                            ),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = TextPrimary
+                            color = colors.onSurface
                         )
                         val subtitleRes = when {
                             fixState is AiFixUiState.Success && fixState.fix.isOfflineFix ->
                                 R.string.ai_fixer_subtitle_offline
+                            !isCloudAiEnabled -> R.string.ai_fixer_subtitle_offline
                             else -> R.string.ai_fixer_subtitle
                         }
                         Text(
                             text = stringResource(subtitleRes),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (fixState is AiFixUiState.Success && fixState.fix.isOfflineFix) {
-                                TealAccent
+                            color = if (!isCloudAiEnabled || (fixState is AiFixUiState.Success && fixState.fix.isOfflineFix)) {
+                                colors.secondary
                             } else {
-                                TextSecondary
+                                colors.onSurfaceVariant
                             }
                         )
                     }
@@ -157,15 +153,17 @@ fun AiErrorFixSheet(
                 // Language Toggle Pill
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = ElevatedChrome,
-                    border = BorderStroke(1.dp, HairlineBorder)
+                    color = colors.surfaceVariant,
+                    border = BorderStroke(1.dp, colors.outline),
+                    tonalElevation = 0.dp
                 ) {
                     Row(modifier = Modifier.padding(3.dp)) {
                         AiExplanationLanguage.entries.forEach { lang ->
                             val isSelected = lang == selectedLanguage
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) ElectricCyan else Color.Transparent,
+                                color = if (isSelected) colors.primary else Color.Transparent,
+                                tonalElevation = 0.dp,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
@@ -177,7 +175,7 @@ fun AiErrorFixSheet(
                                     text = lang.displayLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) ObsidianBase else TextSecondary
+                                        color = if (isSelected) colors.onPrimary else colors.onSurfaceVariant
                                     ),
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                 )
@@ -187,7 +185,7 @@ fun AiErrorFixSheet(
                 }
             }
 
-            HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+            HorizontalDivider(thickness = 1.dp, color = colors.outline)
 
             when (fixState) {
                 AiFixUiState.Idle,
@@ -199,8 +197,8 @@ fun AiErrorFixSheet(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         CircularProgressIndicator(
-                            color = ElectricCyan,
-                            trackColor = HairlineBorder,
+                            color = colors.primary,
+                            trackColor = colors.outline,
                             strokeWidth = 3.dp,
                             modifier = Modifier.size(40.dp)
                         )
@@ -208,13 +206,13 @@ fun AiErrorFixSheet(
                         Text(
                             text = stringResource(R.string.ai_fixer_loading_title),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = TextPrimary
+                            color = colors.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = stringResource(R.string.ai_fixer_loading_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = colors.onSurfaceVariant
                         )
                     }
                 }
@@ -222,8 +220,9 @@ fun AiErrorFixSheet(
                 is AiFixUiState.Error -> {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = ErrorCrimsonBg,
-                        border = BorderStroke(1.dp, ErrorCrimson.copy(alpha = 0.45f)),
+                        color = ext.diagnosticErrorContainer,
+                        border = BorderStroke(1.dp, ext.diagnosticError.copy(alpha = 0.45f)),
+                        tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -234,20 +233,20 @@ fun AiErrorFixSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.Error,
                                     contentDescription = null,
-                                    tint = ErrorCrimson,
+                                    tint = ext.diagnosticError,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = stringResource(R.string.ai_fixer_error_title),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = ErrorCrimson
+                                    color = ext.diagnosticError
                                 )
                             }
                             Text(
                                 text = fixState.message,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimary
+                                color = colors.onSurface
                             )
                         }
                     }
@@ -258,17 +257,17 @@ fun AiErrorFixSheet(
                     ) {
                         OutlinedButton(
                             onClick = onDismiss,
-                            border = BorderStroke(1.dp, HairlineBorder),
+                            border = BorderStroke(1.dp, colors.outline),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(stringResource(R.string.action_close), color = TextSecondary)
+                            Text(stringResource(R.string.action_close), color = colors.onSurfaceVariant)
                         }
                         Button(
                             onClick = onRetry,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ElectricCyan,
-                                contentColor = ObsidianBase
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
                             ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -297,8 +296,9 @@ fun AiErrorFixSheet(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = ErrorCrimsonBg,
-                            border = BorderStroke(1.dp, ErrorCrimson.copy(alpha = 0.5f)),
+                            color = ext.diagnosticErrorContainer,
+                            border = BorderStroke(1.dp, ext.diagnosticError.copy(alpha = 0.5f)),
+                            tonalElevation = 0.dp,
                             modifier = Modifier.testTag("ai_fix_line_badge")
                         ) {
                             Row(
@@ -308,7 +308,7 @@ fun AiErrorFixSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.Error,
                                     contentDescription = null,
-                                    tint = ErrorCrimson,
+                                    tint = ext.diagnosticError,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -316,7 +316,7 @@ fun AiErrorFixSheet(
                                     text = stringResource(R.string.ai_fixer_line_banner, fix.lineNumber),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = ErrorCrimson
+                                        color = ext.diagnosticError
                                     )
                                 )
                             }
@@ -324,8 +324,9 @@ fun AiErrorFixSheet(
 
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = ElevatedChrome,
-                            border = BorderStroke(1.dp, HairlineBorder),
+                            color = colors.surfaceVariant,
+                            border = BorderStroke(1.dp, colors.outline),
+                            tonalElevation = 0.dp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
@@ -341,14 +342,14 @@ fun AiErrorFixSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.MyLocation,
                                     contentDescription = null,
-                                    tint = ElectricCyan,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Ln ${fix.lineNumber}",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        color = ElectricCyan,
+                                        color = colors.primary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 )
@@ -359,8 +360,9 @@ fun AiErrorFixSheet(
                     // Beginner-Friendly Explanation Card
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = ElevatedChrome,
-                        border = BorderStroke(1.dp, HairlineBorder),
+                        color = colors.surfaceVariant,
+                        border = BorderStroke(1.dp, colors.outline),
+                        tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -370,7 +372,7 @@ fun AiErrorFixSheet(
                             Text(
                                 text = stringResource(R.string.ai_fixer_explanation_label),
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    color = ElectricCyan,
+                                    color = colors.secondary,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp
                                 )
@@ -378,7 +380,7 @@ fun AiErrorFixSheet(
                             Text(
                                 text = fix.explanation,
                                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-                                color = TextPrimary,
+                                color = colors.onSurface,
                                 modifier = Modifier.testTag("ai_fix_explanation_text")
                             )
                         }
@@ -387,8 +389,9 @@ fun AiErrorFixSheet(
                     // Suggested Correct Code Preview
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF0A0D12),
-                        border = BorderStroke(1.dp, RunEmerald.copy(alpha = 0.4f)),
+                        color = colors.background,
+                        border = BorderStroke(1.dp, ext.success.copy(alpha = 0.45f)),
+                        tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
@@ -401,14 +404,14 @@ fun AiErrorFixSheet(
                                     Icon(
                                         imageVector = Icons.Rounded.Code,
                                         contentDescription = null,
-                                        tint = RunEmerald,
+                                        tint = ext.success,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = stringResource(R.string.ai_fixer_suggested_code_label),
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            color = RunEmerald,
+                                            color = ext.success,
                                             fontWeight = FontWeight.Bold,
                                             letterSpacing = 0.8.sp
                                         )
@@ -425,12 +428,12 @@ fun AiErrorFixSheet(
                                     Text(
                                         text = if (showFullCode) "Line only" else "Full code",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TealAccent
+                                        color = colors.secondary
                                     )
                                     Icon(
                                         imageVector = if (showFullCode) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                         contentDescription = null,
-                                        tint = TealAccent,
+                                        tint = colors.secondary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -457,12 +460,13 @@ fun AiErrorFixSheet(
                         }
                     }
 
-                    // Source Indicator Badge (Instant Offline vs Gemini AI)
+                    // Source Indicator Badge
                     if (fix.isOfflineFix) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = TealAccent.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, TealAccent.copy(alpha = 0.35f)),
+                            color = colors.surfaceVariant,
+                            border = BorderStroke(1.dp, colors.outline),
+                            tonalElevation = 0.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -478,47 +482,49 @@ fun AiErrorFixSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Bolt,
                                             contentDescription = null,
-                                            tint = TealAccent,
+                                            tint = colors.secondary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = stringResource(R.string.ai_fixer_offline_badge),
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                color = TealAccent,
+                                                color = colors.secondary,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         )
                                     }
-                                    Text(
-                                        text = stringResource(
-                                            if (hasGeminiApiKey) R.string.action_ask_gemini_ai
-                                            else R.string.action_add_gemini_key
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = ElectricCyan,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable {
-                                                if (hasGeminiApiKey) {
-                                                    onAskGeminiInstead()
-                                                } else {
-                                                    onDismiss()
-                                                    onOpenSettings()
+                                    if (isCloudAiEnabled) {
+                                        Text(
+                                            text = stringResource(
+                                                if (hasGeminiApiKey) R.string.action_ask_gemini_ai
+                                                else R.string.action_add_gemini_key
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = colors.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable {
+                                                    if (hasGeminiApiKey) {
+                                                        onAskGeminiInstead()
+                                                    } else {
+                                                        onDismiss()
+                                                        onOpenSettings()
+                                                    }
                                                 }
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 3.dp)
-                                            .testTag("ask_gemini_instead_button")
-                                    )
+                                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                .testTag("ask_gemini_instead_button")
+                                        )
+                                    }
                                 }
 
                                 if (!fix.fallbackNote.isNullOrBlank()) {
                                     Text(
                                         text = fix.fallbackNote,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
+                                        color = colors.onSurfaceVariant
                                     )
                                 }
                             }
@@ -529,8 +535,8 @@ fun AiErrorFixSheet(
                     Button(
                         onClick = { onApplyFix(fix) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = RunEmerald,
-                            contentColor = RunEmeraldDark
+                            containerColor = ext.success,
+                            contentColor = ext.onSuccess
                         ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -553,7 +559,7 @@ fun AiErrorFixSheet(
                     Text(
                         text = stringResource(R.string.ai_fixer_undo_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+                        color = ext.textMuted,
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     )
                 }

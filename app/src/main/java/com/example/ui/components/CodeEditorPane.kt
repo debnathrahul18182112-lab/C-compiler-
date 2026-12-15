@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
@@ -81,30 +81,16 @@ import com.example.editor.AutocompleteSuggestion
 import com.example.editor.CEditorHelper
 import com.example.editor.CSyntaxVisualTransformation
 import com.example.editor.SuggestionKind
-import com.example.ui.theme.ActiveLineHighlight
 import com.example.ui.theme.CSyntaxColors
-import com.example.ui.theme.EditorSurface
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedChrome
-import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.ErrorCrimsonBg
-import com.example.ui.theme.GutterSurface
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianBase
-import com.example.ui.theme.RunEmerald
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.TealAccent
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.LocalCStudioColors
 import kotlin.math.roundToInt
 
 @Composable
 fun CodeEditorPane(
     fileName: String,
     isAutoSavedWorkspace: Boolean = false,
+    isCloudAiEnabled: Boolean = false,
     codeFieldValue: TextFieldValue,
     fontSizeSp: Float,
     errorLines: Set<Int>,
@@ -124,6 +110,8 @@ fun CodeEditorPane(
     val verticalScroll = rememberScrollState()
     val horizontalScroll = rememberScrollState()
     val density = LocalDensity.current
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
 
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
 
@@ -154,12 +142,13 @@ fun CodeEditorPane(
     val activeCol = cursorPosition.second
 
     val lineHeightSp = (fontSizeSp * 1.52f).sp
-    val codeTextStyle = remember(fontSizeSp) {
+    val editorTextColor = colors.onBackground
+    val codeTextStyle = remember(fontSizeSp, editorTextColor) {
         TextStyle(
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = fontSizeSp.sp,
             lineHeight = lineHeightSp,
-            color = TextPrimary,
+            color = editorTextColor,
             letterSpacing = 0.sp,
             platformStyle = PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = LineHeightStyle(
@@ -178,9 +167,8 @@ fun CodeEditorPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(EditorSurface)
+            .background(ext.editorBackground)
     ) {
-        // Editor Sub-Bar: Active file pill (tap to rename), Ln/Col indicator, Error count, and Font Size (+/-) adjuster
         EditorStatusBar(
             fileName = fileName,
             isAutoSavedWorkspace = isAutoSavedWorkspace,
@@ -195,41 +183,38 @@ fun CodeEditorPane(
             onIncreaseFontSize = onIncreaseFontSize
         )
 
-        HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline)
 
-        // Inline GCC Error Banner with 1-tap "Explain & Fix with AI" action
         if (errorLines.isNotEmpty()) {
             val focusLine = if (activeLine in errorLines) activeLine else errorLines.minOrNull()
             val primaryDiag = focusLine?.let { errorDiagnostics[it] }
             EditorErrorFixBanner(
                 lineNumber = focusLine ?: 1,
-                errorMessage = primaryDiag?.message ?: "GCC compilation error detected",
+                errorMessage = primaryDiag?.message ?: "C compilation error detected",
                 totalErrors = errorLines.size,
+                isCloudAiEnabled = isCloudAiEnabled,
                 onFixClick = { onExplainAndFixError(focusLine) }
             )
-            HorizontalDivider(thickness = 1.dp, color = ErrorCrimson.copy(alpha = 0.35f))
+            HorizontalDivider(thickness = 1.dp, color = ext.diagnosticError.copy(alpha = 0.35f))
         }
 
-        // Main Editor Viewport + Floating Cursor-Anchored Autocomplete Popup Overlay
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(EditorSurface)
+                .background(ext.editorBackground)
         ) {
             val viewportWidthPx = with(density) { maxWidth.toPx() }
             val viewportHeightPx = with(density) { maxHeight.toPx() }
             val gutterWidthPx = with(density) { gutterMinWidth.toPx() + 13.dp.toPx() }
             val topPaddingPx = with(density) { 12.dp.toPx() }
 
-            // Synchronized Vertical Scroll Container (Line Gutter + Horizontal-Scrollable Code Field)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(verticalScroll)
-                    .background(EditorSurface)
+                    .background(ext.editorBackground)
             ) {
-                // Line Number Gutter locked pixel-for-pixel to BasicTextField's TextLayoutResult
                 val fallbackLineHeightPx = with(density) { lineHeightSp.toPx() }
                 val layout = textLayoutResult
                 val layoutTextLen = layout?.layoutInput?.text?.length ?: 0
@@ -242,7 +227,7 @@ fun CodeEditorPane(
                 Box(
                     modifier = Modifier
                         .width(gutterMinWidth + 10.dp)
-                        .background(GutterSurface)
+                        .background(ext.gutterBackground)
                         .padding(top = 12.dp, bottom = 140.dp, start = 4.dp, end = 6.dp)
                         .height(gutterContentHeightDp)
                 ) {
@@ -276,15 +261,15 @@ fun CodeEditorPane(
                         val isWarning = line in warningLines
 
                         val bgColor = when {
-                            isError -> ErrorCrimsonBg
-                            isActive -> ActiveLineHighlight
+                            isError -> ext.diagnosticErrorContainer
+                            isActive -> ext.activeLineHighlight
                             else -> Color.Transparent
                         }
                         val numColor = when {
-                            isError -> ErrorCrimson
-                            isWarning -> WarningAmber
-                            isActive -> ElectricCyan
-                            else -> TextMuted
+                            isError -> ext.diagnosticError
+                            isWarning -> ext.warning
+                            isActive -> colors.primary
+                            else -> ext.textMuted
                         }
 
                         Row(
@@ -312,7 +297,7 @@ fun CodeEditorPane(
                                     modifier = Modifier
                                         .size(13.dp)
                                         .clip(CircleShape)
-                                        .background(ErrorCrimson),
+                                        .background(ext.diagnosticError),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -320,7 +305,7 @@ fun CodeEditorPane(
                                         style = TextStyle(
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = ObsidianBase,
+                                            color = Color.Black,
                                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                                         )
                                     )
@@ -331,7 +316,7 @@ fun CodeEditorPane(
                                     modifier = Modifier
                                         .size(5.dp)
                                         .clip(CircleShape)
-                                        .background(WarningAmber)
+                                        .background(ext.warning)
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                             }
@@ -355,11 +340,13 @@ fun CodeEditorPane(
 
                 VerticalDivider(
                     thickness = 1.dp,
-                    color = HairlineBorder.copy(alpha = 0.7f),
+                    color = colors.outline.copy(alpha = 0.85f),
                     modifier = Modifier.height(gutterContentHeightDp + 152.dp)
                 )
 
-                // Code Text Area with Line-by-Line Error Row Highlights & Red Wavy Underlines
+                val activeLineTint = ext.activeLineHighlight
+                val diagErrorColor = ext.diagnosticError
+
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -390,19 +377,17 @@ fun CodeEditorPane(
                                     return if (vLine in 0 until totalLayoutLines) vLine else null
                                 }
 
-                                // Subtle active line highlight
                                 val activeVisualLine = visualLineForLogical(activeLine)
                                 if (activeVisualLine != null && activeLine !in errorLines) {
                                     val top = drawLayout.getLineTop(activeVisualLine)
                                     val bottom = drawLayout.getLineBottom(activeVisualLine)
                                     drawRect(
-                                        color = ActiveLineHighlight.copy(alpha = 0.45f),
+                                        color = activeLineTint.copy(alpha = 0.65f),
                                         topLeft = Offset(x = -12f, y = top),
                                         size = Size(width = size.width + 48f, height = bottom - top)
                                     )
                                 }
 
-                                // Highlight every GCC error line with subtle red row tint + wavy red underline
                                 for (errLine in errorLines) {
                                     val idx = visualLineForLogical(errLine) ?: continue
 
@@ -411,21 +396,18 @@ fun CodeEditorPane(
                                     val left = drawLayout.getLineLeft(idx)
                                     val right = drawLayout.getLineRight(idx).coerceAtLeast(left + 40f)
 
-                                    // Row highlight
                                     drawRect(
-                                        color = ErrorCrimson.copy(alpha = 0.14f),
+                                        color = diagErrorColor.copy(alpha = 0.14f),
                                         topLeft = Offset(x = -12f, y = top),
                                         size = Size(width = size.width + 48f, height = bottom - top)
                                     )
 
-                                    // Left accent bar
                                     drawRect(
-                                        color = ErrorCrimson,
+                                        color = diagErrorColor,
                                         topLeft = Offset(x = -12f, y = top + 2f),
                                         size = Size(width = 3f, height = (bottom - top - 4f).coerceAtLeast(4f))
                                     )
 
-                                    // Red wavy underline beneath the buggy code line
                                     val yBase = bottom - waveAmpPx - 1f
                                     val wavePath = Path().apply {
                                         moveTo(left, yBase)
@@ -442,14 +424,14 @@ fun CodeEditorPane(
                                     }
                                     drawPath(
                                         path = wavePath,
-                                        color = ErrorCrimson,
+                                        color = diagErrorColor,
                                         style = Stroke(width = waveStrokePx)
                                     )
                                 }
                             }
                             .testTag("c_code_editor_input"),
                         textStyle = codeTextStyle,
-                        cursorBrush = SolidColor(ElectricCyan),
+                        cursorBrush = SolidColor(colors.primary),
                         visualTransformation = syntaxTransformation,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.None,
@@ -460,7 +442,7 @@ fun CodeEditorPane(
                             if (codeFieldValue.text.isEmpty()) {
                                 Text(
                                     text = "// Start writing your C program here...\n#include <stdio.h>",
-                                    style = codeTextStyle.copy(color = TextMuted.copy(alpha = 0.65f))
+                                    style = codeTextStyle.copy(color = ext.textMuted.copy(alpha = 0.7f))
                                 )
                             }
                             innerTextField()
@@ -469,7 +451,6 @@ fun CodeEditorPane(
                 }
             }
 
-            // IDE-Style Floating Autocomplete Popup anchored directly below the active cursor/line
             if (autocompleteSuggestions.isNotEmpty()) {
                 val popupWidthDp = 292.dp
                 val popupWidthPx = with(density) { popupWidthDp.toPx() }
@@ -505,7 +486,6 @@ fun CodeEditorPane(
                     marginPx
                 }
 
-                // Place right below cursor line; flip above if not enough room below
                 val fitsBelow = rawBelowY + estimatedPopupHeightPx <= viewportHeightPx - marginPx
                 val finalY = if (fitsBelow) {
                     rawBelowY.coerceIn(marginPx, (viewportHeightPx - estimatedPopupHeightPx - marginPx).coerceAtLeast(marginPx))
@@ -538,12 +518,16 @@ private fun EditorErrorFixBanner(
     lineNumber: Int,
     errorMessage: String,
     totalErrors: Int,
+    isCloudAiEnabled: Boolean,
     onFixClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(ErrorCrimsonBg)
+            .background(ext.diagnosticErrorContainer)
             .padding(horizontal = 12.dp, vertical = 7.dp)
             .testTag("editor_error_banner"),
         verticalAlignment = Alignment.CenterVertically,
@@ -552,14 +536,14 @@ private fun EditorErrorFixBanner(
         Icon(
             imageVector = Icons.Rounded.Error,
             contentDescription = null,
-            tint = ErrorCrimson,
+            tint = ext.diagnosticError,
             modifier = Modifier.size(16.dp)
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = if (totalErrors > 1) "Line $lineNumber (+${totalErrors - 1} more)" else "Line $lineNumber error",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = ErrorCrimson,
+                    color = ext.diagnosticError,
                     fontWeight = FontWeight.Bold
                 )
             )
@@ -569,14 +553,15 @@ private fun EditorErrorFixBanner(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 11.sp
                 ),
-                color = Color(0xFFFECACA),
+                color = colors.onErrorContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = ElectricCyan,
+            color = colors.primary,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onFixClick)
@@ -587,16 +572,16 @@ private fun EditorErrorFixBanner(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
+                    imageVector = if (isCloudAiEnabled) Icons.Rounded.AutoAwesome else Icons.Rounded.Bolt,
                     contentDescription = null,
-                    tint = ObsidianBase,
+                    tint = colors.onPrimary,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = "Fix with AI",
+                    text = if (isCloudAiEnabled) "Fix with AI" else "Fix Error",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = ObsidianBase,
+                        color = colors.onPrimary,
                         fontWeight = FontWeight.Bold
                     )
                 )
@@ -613,19 +598,22 @@ private fun AutocompletePopupCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF1A1F2B),
-        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+        tonalElevation = 0.dp,
         shadowElevation = 12.dp,
         modifier = modifier.testTag("autocomplete_popup")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Compact Popup Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ElevatedChrome)
+                    .background(colors.surfaceVariant)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -637,21 +625,21 @@ private fun AutocompletePopupCard(
                     Text(
                         text = "Suggestions",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = TextSecondary,
+                            color = colors.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 10.5.sp
                         )
                     )
                     if (isAiCompleting) {
                         CircularProgressIndicator(
-                            color = ElectricCyan,
+                            color = colors.primary,
                             strokeWidth = 1.5.dp,
                             modifier = Modifier.size(11.dp)
                         )
                         Text(
                             text = "AI…",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                color = ElectricCyan,
+                                color = colors.secondary,
                                 fontSize = 10.sp
                             )
                         )
@@ -669,15 +657,14 @@ private fun AutocompletePopupCard(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.cd_dismiss_autocomplete),
-                        tint = TextMuted,
+                        tint = ext.textMuted,
                         modifier = Modifier.size(14.dp)
                     )
                 }
             }
 
-            HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+            HorizontalDivider(thickness = 1.dp, color = colors.outline)
 
-            // Scrollable Suggestion Rows
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -686,10 +673,10 @@ private fun AutocompletePopupCard(
             ) {
                 suggestions.forEachIndexed { idx, suggestion ->
                     val badgeColor = when (suggestion.kind) {
-                        SuggestionKind.AI -> ElectricCyan
-                        SuggestionKind.SNIPPET -> TealAccent
+                        SuggestionKind.AI -> colors.primary
+                        SuggestionKind.SNIPPET -> colors.secondary
                         SuggestionKind.FUNCTION -> CSyntaxColors.FunctionCall
-                        SuggestionKind.VARIABLE -> RunEmerald
+                        SuggestionKind.VARIABLE -> ext.success
                         SuggestionKind.PREPROCESSOR -> CSyntaxColors.Preprocessor
                         SuggestionKind.KEYWORD -> CSyntaxColors.Keyword
                     }
@@ -699,7 +686,7 @@ private fun AutocompletePopupCard(
                             .fillMaxWidth()
                             .background(
                                 if (suggestion.kind == SuggestionKind.AI) {
-                                    ElectricCyan.copy(alpha = 0.09f)
+                                    colors.primaryContainer.copy(alpha = 0.45f)
                                 } else {
                                     Color.Transparent
                                 }
@@ -713,7 +700,8 @@ private fun AutocompletePopupCard(
                         Surface(
                             shape = RoundedCornerShape(5.dp),
                             color = badgeColor.copy(alpha = 0.16f),
-                            border = BorderStroke(0.8.dp, badgeColor.copy(alpha = 0.45f))
+                            border = BorderStroke(0.8.dp, badgeColor.copy(alpha = 0.45f)),
+                            tonalElevation = 0.dp
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
@@ -747,7 +735,7 @@ private fun AutocompletePopupCard(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (suggestion.kind == SuggestionKind.AI) ElectricCyan else TextPrimary
+                                    color = if (suggestion.kind == SuggestionKind.AI) colors.secondary else colors.onSurface
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -756,7 +744,7 @@ private fun AutocompletePopupCard(
                                 text = suggestion.detail,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 10.5.sp,
-                                    color = TextMuted
+                                    color = ext.textMuted
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -767,7 +755,7 @@ private fun AutocompletePopupCard(
                     if (idx < suggestions.lastIndex) {
                         HorizontalDivider(
                             thickness = 0.5.dp,
-                            color = HairlineBorder.copy(alpha = 0.6f)
+                            color = colors.outline.copy(alpha = 0.65f)
                         )
                     }
                 }
@@ -790,22 +778,26 @@ private fun EditorStatusBar(
     onDecreaseFontSize: () -> Unit,
     onIncreaseFontSize: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(ElevatedChrome)
+            .background(colors.surface)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left: File tab badge (tappable to custom-rename) + Line/Col readout + clickable error chip
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = ElectricCyan.copy(alpha = 0.12f),
+                color = colors.primaryContainer,
+                border = BorderStroke(1.dp, colors.outline),
+                tonalElevation = 0.dp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onRenameFileClick)
@@ -818,7 +810,7 @@ private fun EditorStatusBar(
                     Icon(
                         imageVector = Icons.Rounded.Description,
                         contentDescription = null,
-                        tint = ElectricCyan,
+                        tint = colors.onPrimaryContainer,
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
@@ -827,7 +819,7 @@ private fun EditorStatusBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = ElectricCyan,
+                            color = colors.onPrimaryContainer,
                             fontWeight = FontWeight.SemiBold
                         ),
                         modifier = Modifier.widthIn(max = 124.dp)
@@ -838,14 +830,14 @@ private fun EditorStatusBar(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(RunEmerald)
+                                .background(ext.success)
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = stringResource(R.string.cd_rename_file),
-                        tint = ElectricCyan.copy(alpha = 0.8f),
+                        tint = colors.onPrimaryContainer.copy(alpha = 0.8f),
                         modifier = Modifier.size(11.dp)
                     )
                 }
@@ -854,15 +846,16 @@ private fun EditorStatusBar(
             Text(
                 text = "Ln $activeLine, Col $activeCol",
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = colors.onSurfaceVariant,
                 modifier = Modifier.testTag("editor_cursor_position")
             )
 
             if (errorCount > 0) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = ErrorCrimsonBg,
-                    border = BorderStroke(1.dp, ErrorCrimson.copy(alpha = 0.45f)),
+                    color = ext.diagnosticErrorContainer,
+                    border = BorderStroke(1.dp, ext.diagnosticError.copy(alpha = 0.45f)),
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(onClick = onErrorBadgeClick)
@@ -871,7 +864,7 @@ private fun EditorStatusBar(
                     Text(
                         text = "$errorCount err",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = ErrorCrimson,
+                            color = ext.diagnosticError,
                             fontWeight = FontWeight.Bold
                         ),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -880,7 +873,8 @@ private fun EditorStatusBar(
             } else if (isAiCompleting) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = SurfaceContainerHigh
+                    color = colors.surfaceVariant,
+                    tonalElevation = 0.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -889,14 +883,14 @@ private fun EditorStatusBar(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = ElectricCyan,
+                            tint = colors.primary,
                             modifier = Modifier.size(11.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = "AI",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                color = ElectricCyan,
+                                color = colors.primary,
                                 fontSize = 10.sp
                             )
                         )
@@ -905,10 +899,7 @@ private fun EditorStatusBar(
             }
         }
 
-        // Right: Compact Font Size (- / 14sp / +) Controls
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
                 onClick = onDecreaseFontSize,
                 enabled = fontSizeSp > 10f,
@@ -919,7 +910,7 @@ private fun EditorStatusBar(
                 Icon(
                     imageVector = Icons.Rounded.Remove,
                     contentDescription = stringResource(R.string.cd_font_decrease),
-                    tint = if (fontSizeSp > 10f) TextPrimary else TextMuted,
+                    tint = if (fontSizeSp > 10f) colors.onSurface else ext.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -927,7 +918,7 @@ private fun EditorStatusBar(
             Text(
                 text = "${fontSizeSp.toInt()}sp",
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = colors.onSurfaceVariant,
                 modifier = Modifier
                     .padding(horizontal = 2.dp)
                     .testTag("font_size_indicator")
@@ -943,7 +934,7 @@ private fun EditorStatusBar(
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.cd_font_increase),
-                    tint = if (fontSizeSp < 24f) TextPrimary else TextMuted,
+                    tint = if (fontSizeSp < 24f) colors.onSurface else ext.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }

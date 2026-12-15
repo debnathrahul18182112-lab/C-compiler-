@@ -37,16 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.EditorSurface
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedChrome
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.TealAccent
-import com.example.ui.theme.TerminalSurface
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.LocalCStudioColors
 
 @Composable
 fun StdinPane(
@@ -57,11 +49,13 @@ fun StdinPane(
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
+    val colors = MaterialTheme.colorScheme
+    val ext = LocalCStudioColors.current
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(EditorSurface)
+            .background(colors.background)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -75,7 +69,7 @@ fun StdinPane(
                 Icon(
                     imageVector = Icons.Rounded.Input,
                     contentDescription = null,
-                    tint = TealAccent,
+                    tint = colors.primary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -83,12 +77,12 @@ fun StdinPane(
                     Text(
                         text = stringResource(R.string.stdin_header_title),
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
+                        color = colors.onBackground
                     )
                     Text(
                         text = stringResource(R.string.stdin_header_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = colors.onSurfaceVariant
                     )
                 }
             }
@@ -101,13 +95,13 @@ fun StdinPane(
                     Icon(
                         imageVector = Icons.Rounded.Backspace,
                         contentDescription = null,
-                        tint = TextSecondary,
+                        tint = colors.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.stdin_clear),
-                        color = TextSecondary
+                        color = colors.onSurfaceVariant
                     )
                 }
             }
@@ -119,8 +113,9 @@ fun StdinPane(
                 .weight(1f)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            color = TerminalSurface,
-            border = BorderStroke(1.dp, HairlineBorder)
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outline),
+            tonalElevation = 0.dp
         ) {
             Box(
                 modifier = Modifier
@@ -132,7 +127,7 @@ fun StdinPane(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = fontSizeSp.sp,
                     lineHeight = (fontSizeSp * 1.5f).sp,
-                    color = TextPrimary
+                    color = colors.onSurface
                 )
 
                 BasicTextField(
@@ -142,12 +137,12 @@ fun StdinPane(
                         .fillMaxSize()
                         .testTag("stdin_input_field"),
                     textStyle = inputStyle,
-                    cursorBrush = SolidColor(TealAccent),
+                    cursorBrush = SolidColor(colors.primary),
                     decorationBox = { innerTextField ->
                         if (stdinText.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.stdin_placeholder),
-                                style = inputStyle.copy(color = TextMuted.copy(alpha = 0.7f))
+                                style = inputStyle.copy(color = ext.textMuted.copy(alpha = 0.75f))
                             )
                         }
                         innerTextField()
@@ -159,8 +154,9 @@ fun StdinPane(
         // Tip card for scanf usage
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = ElevatedChrome,
-            border = BorderStroke(1.dp, HairlineBorder)
+            color = colors.surfaceVariant,
+            border = BorderStroke(1.dp, colors.outline),
+            tonalElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier
@@ -171,7 +167,7 @@ fun StdinPane(
                 Icon(
                     imageVector = Icons.Rounded.TipsAndUpdates,
                     contentDescription = null,
-                    tint = ElectricCyan,
+                    tint = colors.secondary,
                     modifier = Modifier
                         .padding(top = 2.dp)
                         .size(18.dp)
@@ -181,13 +177,13 @@ fun StdinPane(
                     Text(
                         text = "Tip for scanf() assignments",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary
+                        color = colors.onSurface
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Separate multiple inputs with spaces or new lines in the exact order your C program calls scanf().",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = colors.onSurfaceVariant
                     )
                 }
             }
